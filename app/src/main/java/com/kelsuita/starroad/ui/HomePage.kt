@@ -538,18 +538,38 @@ internal fun HomePage(
 
                             HomeModuleIds.BUDGET -> if (showBudgetFeature && homeConfig.showBudgetCard && homeBudgets.isNotEmpty()) {
                                 item(key = "home_budget_card") {
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        cornerRadius = AppCardRadius,
-                                        insideMargin = PaddingValues(0.dp),
-                                    ) {
-                                        homeBudgets.forEachIndexed { idx, bp ->
-                                            BudgetProgressRow(
-                                                progress = bp,
-                                                baseCode = baseCurrencyCode,
-                                                amountsHidden = amountsHidden,
-                                                onClick = onOpenBudgetList,
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            SmallTitle(
+                                                text = tr("home.quick.budget"),
+                                                insideMargin = SectionTitlePadding,
                                             )
+                                            Text(
+                                                text = tr("home.more_details"),
+                                                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                                                color = MiuixTheme.colorScheme.primary,
+                                                modifier = Modifier
+                                                    .clickable(onClick = onOpenBudgetList)
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            cornerRadius = AppCardRadius,
+                                            insideMargin = PaddingValues(0.dp),
+                                        ) {
+                                            homeBudgets.forEachIndexed { idx, bp ->
+                                                BudgetProgressRow(
+                                                    progress = bp,
+                                                    baseCode = baseCurrencyCode,
+                                                    amountsHidden = amountsHidden,
+                                                    onClick = onOpenBudgetList,
+                                                )
+                                            }
                                         }
                                     }
                                 }
