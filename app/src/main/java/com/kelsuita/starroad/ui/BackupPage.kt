@@ -281,18 +281,16 @@ internal fun BackupPage(
                             cornerRadius = AppCardRadius,
                             insideMargin = PaddingValues(0.dp),
                         ) {
-                            SettingsEntryRow(
+                            ArrowPreference(
                                 title = tr("backup.import_lch_title"),
                                 modifier = Modifier.preferenceFlashTarget("backup.lch_import"),
                                 summary = tr("backup.import_lch_summary"),
-                                icon = { SettingsEntryIcon(SettingsAccents.Orange, iconImport) },
                                 onClick = { filePicker.launch(arrayOf("*/*")) },
                             )
                             if (database != null) {
-                                SettingsEntryRow(
+                                ArrowPreference(
                                     title = tr("backup.import_bill_title"),
                                     summary = tr("backup.import_bill_summary"),
-                                    icon = { SettingsEntryIcon(SettingsAccents.Green, iconImport) },
                                     onClick = { csvPicker.launch(arrayOf("text/*", "application/csv", "*/*")) },
                                 )
                             }
@@ -305,18 +303,16 @@ internal fun BackupPage(
                             cornerRadius = AppCardRadius,
                             insideMargin = PaddingValues(0.dp),
                         ) {
-                            SettingsEntryRow(
+                            ArrowPreference(
                                 title = tr("backup.local_title"),
                                 modifier = Modifier.preferenceFlashTarget("backup.local"),
                                 summary = tr("backup.local_summary"),
-                                icon = { SettingsEntryIcon(SettingsAccents.Blue, iconBackupData) },
                                 onClick = onOpenLocalBackup,
                             )
-                            SettingsEntryRow(
+                            ArrowPreference(
                                 title = tr("backup.cloud_title"),
                                 modifier = Modifier.preferenceFlashTarget("backup.webdav"),
                                 summary = tr("backup.cloud_summary"),
-                                icon = { SettingsEntryIcon(SettingsAccents.Teal, iconCloud) },
                                 onClick = onOpenWebDavBackup,
                             )
                         }
