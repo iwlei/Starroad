@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -37,10 +38,12 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -88,6 +91,7 @@ internal fun AboutPage(
     onCheckUpdate: () -> Unit,
     onIconClick: () -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
+    onOpenContributors: () -> Unit,
     onOpenCredits: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -305,6 +309,29 @@ internal fun AboutPage(
                                     onSelectedIndexChange = { index ->
                                         AppLanguage.selectable.getOrNull(index)?.let(onLanguageChange)
                                     },
+                                )
+                            }
+
+                            AboutSurfaceCard(blurActive = blurActive) {
+                                ArrowPreference(
+                                    title = "Kelsuita",
+                                    summary = "@kelsuita",
+                                    startAction = {
+                                        Image(
+                                            painter = painterResource(R.drawable.avatar_kelsuita),
+                                            contentDescription = "Kelsuita",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(60.dp)
+                                                .clip(CircleShape),
+                                        )
+                                    },
+                                    onClick = { uriHandler.openUri("https://github.com/kelsuita") },
+                                )
+                                ArrowPreference(
+                                    title = tr("about.contributors"),
+                                    modifier = Modifier.preferenceFlashTarget("about.contributors"),
+                                    onClick = onOpenContributors,
                                 )
                             }
 
@@ -627,6 +654,88 @@ internal fun UpdateAvailableDialog(
             }
         }
         actions()
+    }
+}
+
+@Composable
+internal fun ContributorsPage(
+    onBack: () -> Unit,
+) {
+    val uriHandler = LocalUriHandler.current
+    val pageBackground = MiuixTheme.colorScheme.surface
+    val blurActive = LocalBlurActive.current
+    val pageBackdrop = rememberLayerBackdrop(backgroundColor = pageBackground)
+    val scrollController = rememberSettingsScrollController()
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = pageBackground,
+        topBar = {
+            StarroadTopAppBar(
+                title = tr("about.contributors"),
+                glass = blurActive,
+                pageBackground = pageBackground,
+                backdrop = pageBackdrop,
+                isContentScrolled = scrollController.isScrolled,
+                scrollBehavior = scrollController.scrollBehavior,
+                navigationIcon = {
+                    TopBarIconButton(onClick = onBack, icon = iconBack, contentDescription = tr("common.back"))
+                },
+            )
+        },
+    ) { innerPadding ->
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (blurActive) Modifier.layerBackdrop(pageBackdrop) else Modifier),
+        ) {
+            CenteredContentBox {
+                SettingsScrollColumn(
+                    scrollState = scrollController.scrollState,
+                    scrollBehavior = scrollController.scrollBehavior,
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = innerPadding.calculateTopPadding() + 8.dp,
+                        bottom = 28.dp + navBottom,
+                    ),
+                ) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = AppCardRadius,
+                        insideMargin = PaddingValues(16.dp),
+                    ) {
+                        Text(
+                            text = tr("about.contributors_desc"),
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+
+                    CardSection(tr("about.contributors_list_title")) {
+                        Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                            ArrowPreference(
+                                title = "jyfyge",
+                                summary = tr("about.contributor_jyfyge_summary"),
+                                startAction = {
+                                    Image(
+                                        painter = painterResource(R.drawable.avatar_jyfyge),
+                                        contentDescription = "jyfyge",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape),
+                                    )
+                                },
+                                endActions = { AboutEndLabel(tr("about.platform_coolapk")) },
+                                onClick = { uriHandler.openUri("https://www.coolapk.com/u/3222917") },
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

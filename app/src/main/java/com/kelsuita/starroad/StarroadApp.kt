@@ -243,6 +243,7 @@ internal sealed interface StarroadRoute : NavKey {
     @Serializable data object UrlSchemeDocs : StarroadRoute
     @Serializable data object RecycleBin : StarroadRoute
     @Serializable data object About : StarroadRoute
+    @Serializable data object Contributors : StarroadRoute
     @Serializable data object Credits : StarroadRoute
     @Serializable data object AppLock : StarroadRoute
     @Serializable data object Backup : StarroadRoute

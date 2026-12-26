@@ -92,6 +92,7 @@ internal fun settingsParentRoot(route: StarroadRoute): StarroadRoute? = when (ro
     StarroadRoute.AutoAccounting,
     -> StarroadRoute.Extension
 
+    StarroadRoute.Contributors,
     StarroadRoute.Credits,
     -> StarroadRoute.About
 
@@ -169,6 +170,7 @@ internal fun settingsPageTitle(route: StarroadRoute): String = when (route) {
     StarroadRoute.WebDavBackup -> tr("backup.cloud_title")
     StarroadRoute.RecycleBin -> tr("settings.recycle")
     StarroadRoute.About -> tr("settings.about")
+    StarroadRoute.Contributors -> tr("about.contributors")
     StarroadRoute.Credits -> tr("about.credits")
     StarroadRoute.DeveloperOptions -> tr("settings.developer_options")
     else -> tr("settings.title")
@@ -846,6 +848,16 @@ internal fun buildSettingsSearchIndex(
     )
     add(
         SettingsSearchEntry(
+            key = "about.contributors",
+            title = tr("about.contributors"),
+            subtitle = aboutTitle,
+            keywords = listOf("贡献者", "作者", "致谢", "jyfyge", "kelsuita", "contributor"),
+            route = StarroadRoute.Contributors,
+            flashKey = "about.contributors",
+        ),
+    )
+    add(
+        SettingsSearchEntry(
             key = "about.credits",
             title = tr("about.credits"),
             subtitle = aboutTitle,
@@ -1236,9 +1248,12 @@ internal fun SettingsDetailContent(
             },
             onIconClick = deps.onAboutIconClick,
             onLanguageChange = deps.onLanguageChange,
+            onOpenContributors = { onNavigate(StarroadRoute.Contributors) },
             onOpenCredits = { onNavigate(StarroadRoute.Credits) },
             onBack = onBack,
         )
+
+        StarroadRoute.Contributors -> ContributorsPage(onBack = onBack)
 
         StarroadRoute.Credits -> CreditsPage(onBack = onBack)
 
@@ -1390,6 +1405,9 @@ internal fun NavEntryBuilder.registerSettingsDetailEntries(
         SettingsDetailContent(route, deps, onNavigate, onBack)
     }
     entry<StarroadRoute.About>(swipeDismiss = swipeDismiss) { route ->
+        SettingsDetailContent(route, deps, onNavigate, onBack)
+    }
+    entry<StarroadRoute.Contributors>(swipeDismiss = swipeDismiss) { route ->
         SettingsDetailContent(route, deps, onNavigate, onBack)
     }
     entry<StarroadRoute.Credits>(swipeDismiss = swipeDismiss) { route ->
