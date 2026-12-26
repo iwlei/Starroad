@@ -14,7 +14,6 @@ import top.yukonga.miuix.kmp.icon.symbol.CloudFill
 import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.icon.symbol.CreditSelection
 import top.yukonga.miuix.kmp.icon.symbol.Currency
-import top.yukonga.miuix.kmp.icon.symbol.Cycle
 import top.yukonga.miuix.kmp.icon.symbol.Date
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.DigitalStatistics
@@ -39,6 +38,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.PrivacySecurity
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Rename
+import top.yukonga.miuix.kmp.icon.symbol.Replace
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.SelectAll
 import top.yukonga.miuix.kmp.icon.symbol.Settings
@@ -99,7 +99,7 @@ internal val iconSort: ImageVector by lazy { MiuixIcons.Symbol.Sort1.toImageVect
 internal val iconDragHandle: ImageVector by lazy { MiuixIcons.Symbol.DrawerListHandle.toImageVector() }
 internal val iconSystemUpdate: ImageVector by lazy { MiuixIcons.Symbol.SystemUpdate.toImageVector() }
 internal val iconLink: ImageVector by lazy { MiuixIcons.Symbol.Link.toImageVector() }
-internal val iconCycle: ImageVector by lazy { MiuixIcons.Symbol.Cycle.toImageVector() }
+internal val iconCycle: ImageVector by lazy { MiuixIcons.Symbol.Replace.toImageVector() }
 internal val iconImage: ImageVector by lazy { MiuixIcons.Symbol.Image.toImageVector() }
 internal val iconCopy: ImageVector by lazy { MiuixIcons.Symbol.Copy.toImageVector() }
 internal val iconRename: ImageVector by lazy { MiuixIcons.Symbol.Rename.toImageVector() }
