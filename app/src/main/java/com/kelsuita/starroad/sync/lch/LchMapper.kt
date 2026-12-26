@@ -105,6 +105,7 @@ data class ImportedLchSettings(
     val hideShopNone: Boolean? = null,
     val borrowDueReminderEnabled: Boolean? = null,
     val calendarWeekStart: Int? = null,
+    val linkPriorityView: Boolean? = null,
 ) {
     val syncedSettingCount: Int
         get() = listOfNotNull(
@@ -147,6 +148,7 @@ data class ImportedLchSettings(
             hideShopNone,
             borrowDueReminderEnabled,
             calendarWeekStart,
+            linkPriorityView,
         ).size
 
     fun mergeIntoDisplay(current: DisplaySettings): DisplaySettings {
@@ -206,6 +208,7 @@ data class ImportedLchSettings(
         copyKeepTime = copyKeepTime ?: current.copyKeepTime,
         tagDefaultMulti = tagDefaultMulti ?: current.tagDefaultMulti,
         autoDeleteAlbumPhoto = autoDeleteAlbumPhoto ?: current.autoDeleteAlbumPhoto,
+        linkPriorityView = linkPriorityView ?: current.linkPriorityView,
     )
 
     fun mergeIntoReminder(current: ReminderSettings): ReminderSettings = current.copy(
@@ -1351,6 +1354,7 @@ object LchMapper {
                     else -> null
                 }
             },
+            linkPriorityView = kvBool("click_detail_to_link"),
         )
     }
 
