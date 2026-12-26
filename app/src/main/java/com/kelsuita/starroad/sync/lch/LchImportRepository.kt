@@ -2,6 +2,7 @@ package com.kelsuita.starroad.sync.lch
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.kelsuita.starroad.auto.AutoTrackConfig
 import com.kelsuita.starroad.data.AccountExtrasStore
 import com.kelsuita.starroad.data.DetailMediaAndFilterStore
 import com.kelsuita.starroad.data.ImageStorageCleaner
@@ -56,6 +57,9 @@ class LchImportRepository(
                 store.touchLocalDataChange()
             }
             appContext?.let { ctx ->
+                mapped.importedSettings.autoChannelTag?.let { enabled ->
+                    runCatching { AutoTrackConfig.setAutoChannelTagEnabled(ctx, enabled) }
+                }
                 runCatching { AccountExtrasStore.clearAll(ctx) }
                 runCatching { DetailMediaAndFilterStore.clearFilterPresets(ctx) }
                 runCatching { ExternalAccountMapStore.clearMappings(ctx) }

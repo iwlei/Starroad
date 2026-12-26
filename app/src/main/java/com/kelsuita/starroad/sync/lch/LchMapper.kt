@@ -80,10 +80,16 @@ data class ImportedLchSettings(
     val chartCardOrder: List<String>? = null,
     val chartShowSummary: Boolean? = null,
     val showCheckState: Boolean? = null,
+    val showAccount: Boolean? = null,
+    val showRemark: Boolean? = null,
+    val showTag: Boolean? = null,
+    val useThousandSeparator: Boolean? = null,
+    val showImage: Boolean? = null,
     val showMember: Boolean? = null,
     val showShop: Boolean? = null,
     val remarkSingleLine: Boolean? = null,
     val showBigCategory: Boolean? = null,
+    val hideSystemDetails: Boolean? = null,
     val shortDate: Boolean? = null,
     val navOrderPreset: Int? = null,
     val incomeBigCategory: Boolean? = null,
@@ -91,6 +97,11 @@ data class ImportedLchSettings(
     val reimburseShowOnAccount: Boolean? = null,
     val reimburseIncludeInNetAssets: Boolean? = null,
     val keypadShowOperatorsByDefault: Boolean? = null,
+    val keypadHaptic: Boolean? = null,
+    val keypadReverseDigits: Boolean? = null,
+    val keypadSizeLarge: Boolean? = null,
+    val commonCategoryCount: Int? = null,
+    val fabPosition: Int? = null,
     val showCommonRemark: Boolean? = null,
     val commonRemarks: List<String>? = null,
     val restartResetItems: Set<String>? = null,
@@ -106,6 +117,7 @@ data class ImportedLchSettings(
     val borrowDueReminderEnabled: Boolean? = null,
     val calendarWeekStart: Int? = null,
     val linkPriorityView: Boolean? = null,
+    val autoChannelTag: Boolean? = null,
 ) {
     val syncedSettingCount: Int
         get() = listOfNotNull(
@@ -123,10 +135,16 @@ data class ImportedLchSettings(
             chartCardOrder,
             chartShowSummary,
             showCheckState,
+            showAccount,
+            showRemark,
+            showTag,
+            useThousandSeparator,
+            showImage,
             showMember,
             showShop,
             remarkSingleLine,
             showBigCategory,
+            hideSystemDetails,
             shortDate,
             navOrderPreset,
             incomeBigCategory,
@@ -134,6 +152,11 @@ data class ImportedLchSettings(
             reimburseShowOnAccount,
             reimburseIncludeInNetAssets,
             keypadShowOperatorsByDefault,
+            keypadHaptic,
+            keypadReverseDigits,
+            keypadSizeLarge,
+            commonCategoryCount,
+            fabPosition,
             showCommonRemark,
             commonRemarks?.takeIf { it.isNotEmpty() },
             restartResetItems,
@@ -149,6 +172,7 @@ data class ImportedLchSettings(
             borrowDueReminderEnabled,
             calendarWeekStart,
             linkPriorityView,
+            autoChannelTag,
         ).size
 
     fun mergeIntoDisplay(current: DisplaySettings): DisplaySettings {
@@ -167,6 +191,11 @@ data class ImportedLchSettings(
         )
         val nextStyle: DetailListStyleConfig = current.dataDisplay.detailStyle.copy(
             showCheckState = showCheckState ?: current.dataDisplay.detailStyle.showCheckState,
+            showAccount = showAccount ?: current.dataDisplay.detailStyle.showAccount,
+            showRemark = showRemark ?: current.dataDisplay.detailStyle.showRemark,
+            showTag = showTag ?: current.dataDisplay.detailStyle.showTag,
+            useThousandSeparator = useThousandSeparator ?: current.dataDisplay.detailStyle.useThousandSeparator,
+            showImage = showImage ?: current.dataDisplay.detailStyle.showImage,
             showMember = showMember ?: current.dataDisplay.detailStyle.showMember,
             showShop = showShop ?: current.dataDisplay.detailStyle.showShop,
             remarkSingleLine = remarkSingleLine ?: current.dataDisplay.detailStyle.remarkSingleLine,
@@ -174,6 +203,7 @@ data class ImportedLchSettings(
         )
         val nextDataDisplay: DataDisplayConfig = current.dataDisplay.copy(
             detailStyle = nextStyle,
+            hideSystemDetails = hideSystemDetails ?: current.dataDisplay.hideSystemDetails,
             shortDate = shortDate ?: current.dataDisplay.shortDate,
             calendarWeekStart = calendarWeekStart ?: current.dataDisplay.calendarWeekStart,
             navOrderPreset = navOrderPreset ?: current.dataDisplay.navOrderPreset,
@@ -200,6 +230,11 @@ data class ImportedLchSettings(
         reimburseShowOnAccount = reimburseShowOnAccount ?: current.reimburseShowOnAccount,
         reimburseIncludeInNetAssets = reimburseIncludeInNetAssets ?: current.reimburseIncludeInNetAssets,
         keypadShowOperatorsByDefault = keypadShowOperatorsByDefault ?: current.keypadShowOperatorsByDefault,
+        keypadHaptic = keypadHaptic ?: current.keypadHaptic,
+        keypadReverseDigits = keypadReverseDigits ?: current.keypadReverseDigits,
+        keypadSizeLarge = keypadSizeLarge ?: current.keypadSizeLarge,
+        commonCategoryCount = commonCategoryCount ?: current.commonCategoryCount,
+        fabPosition = fabPosition ?: current.fabPosition,
         showCommonRemark = showCommonRemark ?: current.showCommonRemark,
         commonRemarks = commonRemarks?.takeIf { it.isNotEmpty() } ?: current.commonRemarks,
         restartResetItems = restartResetItems ?: current.restartResetItems,
@@ -722,11 +757,9 @@ object LchMapper {
 
             val rawMemberAmount = r.str("memberAmount")
             val relMemberIds = detailMemberRel[id].orEmpty()
-            val defaultMemberId = defaultMemberIdByBook[bookId]
             val resolvedMemberAmount = when {
                 !rawMemberAmount.isNullOrBlank() -> rawMemberAmount
-                relMemberIds.size > 1 -> buildEqualMemberAmountJson(relMemberIds)
-                relMemberIds.size == 1 && relMemberIds[0] != defaultMemberId -> buildEqualMemberAmountJson(relMemberIds)
+                relMemberIds.isNotEmpty() -> buildEqualMemberAmountJson(relMemberIds, kotlin.math.abs(r.cents("amount")))
                 else -> null
             }
 
@@ -1018,9 +1051,14 @@ object LchMapper {
                 activeBookIds.minOrNull() ?: 1L
             }
             val monthStart = configRow.int("monthStart").let { if (it in 1..28) it else 1 }
-            // Xiaoxing stores weekStart as 0=Mon..6=Sun; Starroad uses 1=Mon..7=Sun.
+            // Xiaoxing stores weekStart as 0=Sun, 1=Mon..6=Sat (per xxjz-lch-standard/1.0 §7.1);
+            // Starroad uses 1=Mon..7=Sun.
             val rawWeekStart = configRow.int("weekStart")
-            val weekStart = if (rawWeekStart in 0..6) rawWeekStart + 1 else 1
+            val weekStart = when (rawWeekStart) {
+                0 -> 7
+                in 1..6 -> rawWeekStart
+                else -> 1
+            }
             configMap[DatabaseSeeder.KEY_CURRENT_BOOK_ID] = validBookId.toString()
             configMap[DatabaseSeeder.KEY_MONTH_START] = monthStart.toString()
             configMap[DatabaseSeeder.KEY_WEEK_START] = weekStart.toString()
@@ -1185,12 +1223,16 @@ object LchMapper {
         )
     }
 
-    private fun buildEqualMemberAmountJson(memberIds: List<Long>): String {
-        val items = memberIds.map { mid ->
+    private fun buildEqualMemberAmountJson(memberIds: List<Long>, totalAbsCents: Long = 0L): String {
+        val count = memberIds.size.coerceAtLeast(1)
+        val each = if (totalAbsCents > 0L) totalAbsCents / count else 0L
+        val rem = if (totalAbsCents > 0L) totalAbsCents - each * count else 0L
+        val items = memberIds.mapIndexed { idx, mid ->
+            val cents = each + if (idx == 0) rem else 0L
             JsonObject(
                 mapOf(
                     "memberId" to JsonPrimitive(mid),
-                    "amount" to JsonPrimitive(0.0),
+                    "amount" to JsonPrimitive(cents / 100.0),
                     "custom" to JsonPrimitive(false),
                 ),
             )
@@ -1314,25 +1356,46 @@ object LchMapper {
             hideBudgetMore = kvBool("hide_budget_more"),
             coverClickToBook = kvBool("click_cover_to_book"),
             showQuickEntry = kvBool("home_show_quick_entry")
+                ?: homeOrder?.let { HomeModuleIds.QUICK_ENTRY in it }
                 ?: configRow?.get("hideQuickEntry")?.let { configRow.boolInt("hideQuickEntry") == 0 },
             homeModuleOrder = homeOrder,
             homeQuickEntries = quickEntries,
             chartCardOrder = chartOrder,
             chartShowSummary = kvBool("chart_summary"),
             showCheckState = kvBool("item_show_rec"),
+            showAccount = kvBool("item_show_account"),
+            showRemark = kvBool("item_show_remark"),
+            showTag = kvBool("item_show_tag"),
+            useThousandSeparator = kvBool("item_show_micrometer"),
+            showImage = kvBool("item_show_image"),
             showMember = kvBool("item_show_member"),
             showShop = kvBool("item_show_shop"),
             remarkSingleLine = kvBool("item_remark_single"),
             showBigCategory = kvBool("item_show_type"),
+            hideSystemDetails = kvBool("hide_system_type"),
             shortDate = kvBool("date_format"),
             navOrderPreset = kvInt("bottom_bar_style")?.takeIf { it in 0..2 },
-            incomeBigCategory = kvBool("income_type") ?: false,
+            incomeBigCategory = kvBool("income_type"),
             accountSortMode = configRow?.get("accountSort")
                 ?.let { (it as? JsonPrimitive)?.intOrNull }
-                ?.takeIf { it in 0..2 },
+                ?.let { raw ->
+                    // Xiaoxing: 0=custom, 1=amount_asc, 2=amount_desc
+                    // Starroad: 0=custom, 1=balance desc, 2=balance asc
+                    when (raw) {
+                        0 -> 0
+                        1 -> 2
+                        2 -> 1
+                        else -> null
+                    }
+                },
             reimburseShowOnAccount = configRow?.get("bxNotShow")?.let { configRow.boolInt("bxNotShow") == 0 },
             reimburseIncludeInNetAssets = configRow?.get("bxNotInclude")?.let { configRow.boolInt("bxNotInclude") == 0 },
             keypadShowOperatorsByDefault = kvBool("keyboard_show_calculate"),
+            keypadHaptic = kvBool("haptic"),
+            keypadReverseDigits = kvBool("keyboard_desc"),
+            keypadSizeLarge = kvBool("keyboard_large"),
+            commonCategoryCount = kvInt("type_count")?.takeIf { it in setOf(8, 12, 16) },
+            fabPosition = kvInt("fab_position")?.takeIf { it in 0..2 },
             showCommonRemark = kvBool("remark_common"),
             commonRemarks = commonRemarks,
             restartResetItems = restartSet,
@@ -1346,15 +1409,26 @@ object LchMapper {
             hideTagNone = kvBool("hide_tag_none"),
             hideShopNone = kvBool("hide_shop_none"),
             borrowDueReminderEnabled = kvBool("notify_borrow"),
-            calendarWeekStart = kvInt("calendar_week_start")?.let { raw ->
-                when (raw) {
-                    2 -> 1 // Monday
-                    7 -> 6 // Saturday
-                    1 -> 7 // Sunday
-                    else -> null
+            calendarWeekStart = configRow?.get("weekStart")
+                ?.let { (it as? JsonPrimitive)?.intOrNull }
+                ?.let { raw ->
+                    when (raw) {
+                        0 -> 7 // Sunday
+                        in 1..6 -> raw // Monday..Saturday
+                        else -> null
+                    }
                 }
-            },
+                ?: kvInt("calendar_week_start")?.let { raw ->
+                    when (raw) {
+                        0 -> 7 // Sunday
+                        2 -> 1 // Monday
+                        7 -> 6 // Saturday
+                        1 -> 7 // Sunday
+                        else -> null
+                    }
+                },
             linkPriorityView = kvBool("click_detail_to_link"),
+            autoChannelTag = kvBool("auto_channel_tag"),
         )
     }
 
@@ -1453,16 +1527,25 @@ object LchMapper {
     }.getOrNull()
 
     private fun parseHomeQuickEntries(raw: String): List<String>? = runCatching {
-        val root = JSON.parseToJsonElement(raw) as? JsonObject ?: return null
-        val arr = root["list"] as? JsonArray ?: return null
-        val mapped = arr.mapNotNull { el ->
-            when ((el as? JsonPrimitive)?.intOrNull) {
+        val el = JSON.parseToJsonElement(raw)
+        val arr = when (el) {
+            is JsonArray -> el
+            is JsonObject -> el["list"] as? JsonArray
+            else -> null
+        } ?: return null
+        val mapped = arr.mapNotNull { item ->
+            when (val id = (item as? JsonPrimitive)?.intOrNull) {
                 0 -> HomeQuickEntryIds.CALENDAR
+                1 -> HomeQuickEntryIds.ADD_DETAIL
                 2 -> HomeQuickEntryIds.BUDGET
                 3 -> HomeQuickEntryIds.TEMPLATE
                 4 -> HomeQuickEntryIds.CYCLE
                 5, 6 -> HomeQuickEntryIds.PRE
                 7 -> HomeQuickEntryIds.REIMBURSE
+                9, 10 -> HomeQuickEntryIds.BACKUP
+                11 -> HomeQuickEntryIds.RECYCLE
+                103 -> HomeQuickEntryIds.DETAIL_LIST
+                in 300..317 -> HomeQuickEntryIds.ACCOUNT_CHART
                 else -> null
             }
         }.distinct()

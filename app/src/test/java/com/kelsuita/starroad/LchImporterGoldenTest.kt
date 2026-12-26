@@ -96,7 +96,8 @@ class LchImporterGoldenTest {
         assertEquals(mapOf(0 to 829, 1 to 383, 2 to 175, 3 to 4, 4 to 113), activeTypes)
 
         val cfg = mapped.configEntries.associate { it.key to it.value }
-        assertEquals("1", cfg["week_start"]) // Xiaoxing weekStart=0 (Mon) -> Starroad 1
+        assertEquals("7", cfg["week_start"]) // Xiaoxing weekStart=0 (Sun) -> Starroad 7
+        assertEquals(7, mapped.importedSettings.calendarWeekStart)
         assertNotNull(cfg[DatabaseSeeder.KEY_CATEGORY_DEFAULTS])
         assertNotNull(cfg[DatabaseSeeder.KEY_SEARCH_HISTORY])
 
