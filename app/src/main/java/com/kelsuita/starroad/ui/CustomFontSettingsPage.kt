@@ -183,17 +183,17 @@ private fun FontPreviewCard() {
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = tr("theme.font_preview_zh"),
+                text = "睡起觉微寒 梅花鬓上残",
                 style = MiuixTheme.textStyles.title2,
                 color = MiuixTheme.colorScheme.onSurface,
             )
             Text(
-                text = tr("theme.font_preview_en"),
+                text = "The Quick Brown Fox Jumps",
                 style = MiuixTheme.textStyles.title2,
                 color = MiuixTheme.colorScheme.onSurface,
             )
             Text(
-                text = tr("theme.font_preview_num"),
+                text = "0123456789 !@#$%&",
                 style = MiuixTheme.textStyles.title2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
