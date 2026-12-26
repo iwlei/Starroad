@@ -420,77 +420,77 @@ internal fun AccountEditPage(
                             }
                         }
                     }
-                    if (selectedType == 2) {
-                        item {
-                            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(12.dp)) {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    TextField(
-                                        state = creditLimitState,
-                                        label = tr("account.edit.credit_limit"),
-                                        useLabelAsPlaceholder = true,
-                                        lineLimits = TextFieldLineLimits.SingleLine,
-                                        modifier = Modifier.fillMaxWidth(),
+                    item(key = "credit_card_fields") {
+                        MiuixExpandableContent(expanded = selectedType == 2) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(12.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        TextField(
+                                            state = creditLimitState,
+                                            label = tr("account.edit.credit_limit"),
+                                            useLabelAsPlaceholder = true,
+                                            lineLimits = TextFieldLineLimits.SingleLine,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        TextField(
+                                            state = maxLimitState,
+                                            label = tr("account.edit.max_limit"),
+                                            useLabelAsPlaceholder = true,
+                                            lineLimits = TextFieldLineLimits.SingleLine,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        TextField(
+                                            state = billingState,
+                                            label = tr("account.edit.billing_date"),
+                                            useLabelAsPlaceholder = true,
+                                            lineLimits = TextFieldLineLimits.SingleLine,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        TextField(
+                                            state = repayState,
+                                            label = if (repayDayType == 1) tr("account.edit.repay_after_billing") else tr("account.edit.repay_date"),
+                                            useLabelAsPlaceholder = true,
+                                            lineLimits = TextFieldLineLimits.SingleLine,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        SwitchPreference(
+                                            title = tr("account.edit.show_credit_fee_mark"),
+                                            checked = showCreditFeeMark,
+                                            onCheckedChange = { showCreditFeeMark = it },
+                                        )
+                                    }
+                                }
+                                Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                                    AppDropdownPreference(
+                                        title = tr("account.edit.repay_day_type"),
+                                        items = listOf(
+                                            tr("account.edit.repay_day_fixed"),
+                                            tr("account.edit.repay_day_after_billing"),
+                                        ),
+                                        selectedIndex = repayDayType.coerceIn(0, 1),
+                                        onSelectedIndexChange = { repayDayType = it },
                                     )
-                                    TextField(
-                                        state = maxLimitState,
-                                        label = tr("account.edit.max_limit"),
-                                        useLabelAsPlaceholder = true,
-                                        lineLimits = TextFieldLineLimits.SingleLine,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    TextField(
-                                        state = billingState,
-                                        label = tr("account.edit.billing_date"),
-                                        useLabelAsPlaceholder = true,
-                                        lineLimits = TextFieldLineLimits.SingleLine,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    TextField(
-                                        state = repayState,
-                                        label = if (repayDayType == 1) tr("account.edit.repay_after_billing") else tr("account.edit.repay_date"),
-                                        useLabelAsPlaceholder = true,
-                                        lineLimits = TextFieldLineLimits.SingleLine,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    SwitchPreference(
-                                        title = tr("account.edit.show_credit_fee_mark"),
-                                        checked = showCreditFeeMark,
-                                        onCheckedChange = { showCreditFeeMark = it },
+                                    ArrowPreference(
+                                        title = tr("account.edit.credit_share"),
+                                        summary = tr("account.edit.credit_share_sub"),
+                                        endActions = {
+                                            Text(
+                                                text = shareDisplayLabel,
+                                                style = MiuixTheme.textStyles.body2,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                            )
+                                        },
+                                        onClick = {
+                                            if (isSharedByOthers) {
+                                                onShowNotice(tr("account.edit.credit_share_locked_tip"))
+                                            } else if (shareCandidates.isEmpty() && shareId == 0L) {
+                                                onShowNotice(tr("account.edit.credit_share_empty"))
+                                            } else {
+                                                showShareDialog = true
+                                            }
+                                        },
                                     )
                                 }
-                            }
-                        }
-                        item {
-                            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                                AppDropdownPreference(
-                                    title = tr("account.edit.repay_day_type"),
-                                    items = listOf(
-                                        tr("account.edit.repay_day_fixed"),
-                                        tr("account.edit.repay_day_after_billing"),
-                                    ),
-                                    selectedIndex = repayDayType.coerceIn(0, 1),
-                                    onSelectedIndexChange = { repayDayType = it },
-                                )
-                                ArrowPreference(
-                                    title = tr("account.edit.credit_share"),
-                                    summary = tr("account.edit.credit_share_sub"),
-                                    endActions = {
-                                        Text(
-                                            text = shareDisplayLabel,
-                                            style = MiuixTheme.textStyles.body2,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        )
-                                    },
-                                    onClick = {
-                                        if (isSharedByOthers) {
-                                            onShowNotice(tr("account.edit.credit_share_locked_tip"))
-                                        } else if (shareCandidates.isEmpty() && shareId == 0L) {
-                                            onShowNotice(tr("account.edit.credit_share_empty"))
-                                        } else {
-                                            showShareDialog = true
-                                        }
-                                    },
-                                )
                             }
                         }
                     }

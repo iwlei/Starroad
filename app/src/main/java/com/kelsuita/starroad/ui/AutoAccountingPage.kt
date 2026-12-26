@@ -362,7 +362,7 @@ internal fun AutoAccountingPage(
                                         dedupEnabled = it
                                     },
                                 )
-                                if (dedupEnabled) {
+                                MiuixExpandableContent(expanded = dedupEnabled) {
                                     AppDropdownPreference(
                                         title = tr("auto.dedup_window"),
                                         items = dedupOptions.map { tr("auto.dedup_minutes", it) },

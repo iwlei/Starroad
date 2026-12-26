@@ -1135,7 +1135,7 @@ internal fun CycleEditPage(
                                 },
                                 onClick = { showFreqSheet = true },
                             )
-                            if (frequencyType == CycleEngine.FREQ_LEGAL_WORKDAY) {
+                            MiuixExpandableContent(expanded = frequencyType == CycleEngine.FREQ_LEGAL_WORKDAY) {
                                 val ctx = LocalContext.current
                                 var syncingHoliday by remember { mutableStateOf(false) }
                                 val lastSync = ChinaHolidayService.lastSyncMs(ctx)
@@ -1176,7 +1176,7 @@ internal fun CycleEditPage(
                         }
                     }
 
-                    if (frequencyType == CycleEngine.FREQ_CUSTOM_DAYS) {
+                    MiuixExpandableContent(expanded = frequencyType == CycleEngine.FREQ_CUSTOM_DAYS) {
                         TextField(
                             state = customDaysState,
                             label = tr("cycle.field.custom_days"),
@@ -1214,7 +1214,7 @@ internal fun CycleEditPage(
                                         )
                                     }
                                 }
-                                if (endMode == CycleEngine.END_BY_DATE) {
+                                MiuixExpandableContent(expanded = endMode == CycleEngine.END_BY_DATE) {
                                     BasicComponent(
                                         title = tr("cycle.field.end_date"),
                                         endActions = {
@@ -1225,7 +1225,8 @@ internal fun CycleEditPage(
                                         },
                                         onClick = { showEndDatePicker = true },
                                     )
-                                } else if (endMode == CycleEngine.END_BY_COUNT) {
+                                }
+                                MiuixExpandableContent(expanded = endMode == CycleEngine.END_BY_COUNT) {
                                     TextField(
                                         state = countState,
                                         label = tr("cycle.field.total_count"),

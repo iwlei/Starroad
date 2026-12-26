@@ -768,7 +768,7 @@ internal fun BudgetEditPage(
                             checked = isRepeat,
                             onCheckedChange = { isRepeat = it },
                         )
-                        if (isRepeat) {
+                        MiuixExpandableContent(expanded = isRepeat) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -787,7 +787,8 @@ internal fun BudgetEditPage(
                                 checked = isCarryOver,
                                 onCheckedChange = { isCarryOver = it },
                             )
-                        } else {
+                        }
+                        MiuixExpandableContent(expanded = !isRepeat) {
                             BasicComponent(
                                 title = tr("budget.field_start_date"),
                                 endActions = { Text(dayFmt.format(Date(startDateMs)), color = MiuixTheme.colorScheme.onSurfaceVariantActions) },

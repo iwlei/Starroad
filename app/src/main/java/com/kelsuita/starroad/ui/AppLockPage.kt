@@ -243,74 +243,76 @@ internal fun AppLockSettingsPage(
                         }
                     }
 
-                    if (settings.enabled) {
-                        CardSection(tr("app_lock.section_auto")) {
-                            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                                ArrowPreference(
-                                    title = autoLockLabel(settings.autoLockSeconds),
-                                    modifier = Modifier.preferenceFlashTarget("app_lock.auto_lock"),
-                                    summary = tr("app_lock.auto_summary"),
-                                    onClick = { showAutoLockSheet = true },
-                                )
+                    MiuixExpandableContent(expanded = settings.enabled) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CardSection(tr("app_lock.section_auto")) {
+                                Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                                    ArrowPreference(
+                                        title = autoLockLabel(settings.autoLockSeconds),
+                                        modifier = Modifier.preferenceFlashTarget("app_lock.auto_lock"),
+                                        summary = tr("app_lock.auto_summary"),
+                                        onClick = { showAutoLockSheet = true },
+                                    )
+                                }
                             }
-                        }
 
-                        CardSection(tr("app_lock.section_biometric")) {
-                            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                                SwitchPreference(
-                                    title = tr("app_lock.biometric"),
-                                    modifier = Modifier.preferenceFlashTarget("app_lock.biometric"),
-                                    summary = if (biometricAvailable || settings.biometricEnabled) {
-                                        tr("app_lock.biometric_summary")
-                                    } else {
-                                        tr("app_lock.biometric_unavailable")
-                                    },
-                                    checked = settings.biometricEnabled,
-                                    enabled = (biometricAvailable || settings.biometricEnabled) && !bioVerifying,
-                                    onCheckedChange = ::requestBiometricEnable,
-                                )
-                                AnimatedVisibility(
-                                    visible = settings.biometricEnabled,
-                                    enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),
-                                    exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top),
-                                ) {
-                                    Column {
-                                        SwitchPreference(
-                                            title = tr("app_lock.biometric_confirm"),
-                                            summary = tr("app_lock.biometric_confirm_summary"),
-                                            checked = settings.biometricRequireConfirmation,
-                                            onCheckedChange = { onUpdateSettings(settings.copy(biometricRequireConfirmation = it)) },
-                                        )
-                                        ArrowPreference(
-                                            title = tr("app_lock.auto_biometric"),
-                                            summary = tr(if (settings.autoUnlockBiometric) "app_lock.auto_biometric_on" else "app_lock.auto_biometric_off"),
-                                            onClick = { showAutoBioSheet = true },
-                                        )
-                                        ArrowPreference(
-                                            title = tr("app_lock.biometric_timeout"),
-                                            summary = biometricTimeoutLabel(settings.biometricTimeoutSeconds),
-                                            onClick = { showBioTimeoutSheet = true },
-                                        )
+                            CardSection(tr("app_lock.section_biometric")) {
+                                Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                                    SwitchPreference(
+                                        title = tr("app_lock.biometric"),
+                                        modifier = Modifier.preferenceFlashTarget("app_lock.biometric"),
+                                        summary = if (biometricAvailable || settings.biometricEnabled) {
+                                            tr("app_lock.biometric_summary")
+                                        } else {
+                                            tr("app_lock.biometric_unavailable")
+                                        },
+                                        checked = settings.biometricEnabled,
+                                        enabled = (biometricAvailable || settings.biometricEnabled) && !bioVerifying,
+                                        onCheckedChange = ::requestBiometricEnable,
+                                    )
+                                    AnimatedVisibility(
+                                        visible = settings.biometricEnabled,
+                                        enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),
+                                        exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top),
+                                    ) {
+                                        Column {
+                                            SwitchPreference(
+                                                title = tr("app_lock.biometric_confirm"),
+                                                summary = tr("app_lock.biometric_confirm_summary"),
+                                                checked = settings.biometricRequireConfirmation,
+                                                onCheckedChange = { onUpdateSettings(settings.copy(biometricRequireConfirmation = it)) },
+                                            )
+                                            ArrowPreference(
+                                                title = tr("app_lock.auto_biometric"),
+                                                summary = tr(if (settings.autoUnlockBiometric) "app_lock.auto_biometric_on" else "app_lock.auto_biometric_off"),
+                                                onClick = { showAutoBioSheet = true },
+                                            )
+                                            ArrowPreference(
+                                                title = tr("app_lock.biometric_timeout"),
+                                                summary = biometricTimeoutLabel(settings.biometricTimeoutSeconds),
+                                                onClick = { showBioTimeoutSheet = true },
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        CardSection(tr("app_lock.section_password")) {
-                            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                                ArrowPreference(
-                                    title = tr("app_lock.change_password"),
-                                    onClick = {
-                                        dialogEnablePending = false
-                                        dialogRequiresCurrent = true
-                                        showCreateOrChangeDialog = true
-                                    },
-                                )
-                                ArrowPreference(
-                                    title = tr("app_lock.backup_before_forgot"),
-                                    summary = tr("app_lock.backup_before_forgot_summary"),
-                                    onClick = onOpenBackup,
-                                )
+                            CardSection(tr("app_lock.section_password")) {
+                                Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                                    ArrowPreference(
+                                        title = tr("app_lock.change_password"),
+                                        onClick = {
+                                            dialogEnablePending = false
+                                            dialogRequiresCurrent = true
+                                            showCreateOrChangeDialog = true
+                                        },
+                                    )
+                                    ArrowPreference(
+                                        title = tr("app_lock.backup_before_forgot"),
+                                        summary = tr("app_lock.backup_before_forgot_summary"),
+                                        onClick = onOpenBackup,
+                                    )
+                                }
                             }
                         }
                     }

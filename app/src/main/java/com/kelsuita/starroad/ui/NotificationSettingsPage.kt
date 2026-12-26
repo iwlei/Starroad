@@ -257,7 +257,7 @@ internal fun NotificationSettingsPage(
                                     syncQuickBar(next)
                                 },
                             )
-                            if (settings.persistentQuickBarEnabled) {
+                            MiuixExpandableContent(expanded = settings.persistentQuickBarEnabled) {
                                 val modeLabels = listOf(
                                     tr("notify.quick_bar_mode_today"),
                                     tr("notify.quick_bar_mode_month"),
