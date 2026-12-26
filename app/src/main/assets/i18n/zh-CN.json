@@ -148,7 +148,7 @@
   "detail.filter.hide_system": "隐藏系统明细",
   "detail.filter.apply": "应用筛选",
   "detail.calendar.title": "日历",
-  "detail.calendar.mode_none": "无",
+  "detail.calendar.mode_none": "收支",
   "detail.calendar.mode_expense": "支出",
   "detail.calendar.mode_income": "收入",
   "detail.calendar.mode_balance": "结余",

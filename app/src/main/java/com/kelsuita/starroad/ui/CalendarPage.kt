@@ -45,12 +45,12 @@ import com.kelsuita.starroad.data.db.DetailEntity
 import com.kelsuita.starroad.data.db.MemberEntity
 import com.kelsuita.starroad.data.tr
 import com.kelsuita.starroad.domain.DetailFilterEngine
-import com.kelsuita.starroad.domain.Money
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
-import kotlin.math.abs
 import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -95,7 +95,7 @@ internal fun CalendarPage(
 
     var currentMonth by remember { mutableStateOf(YearMonth.from(today)) }
     var selectedDate by remember { mutableStateOf(today) }
-    var heatMode by remember { mutableIntStateOf(1) } // 0 none, 1 expense, 2 income, 3 balance
+    var heatMode by remember { mutableIntStateOf(0) } // 0 收支, 1 支出, 2 收入, 3 结余
     var filterAccountId by remember { mutableLongStateOf(0L) }
     var showAccountDialog by remember { mutableStateOf(false) }
     var showDateWheelPicker by remember { mutableStateOf(false) }
@@ -118,13 +118,17 @@ internal fun CalendarPage(
     val dayTotals = remember(monthDetailsByDay) {
         monthDetailsByDay.mapValues { (_, list) -> DetailFilterEngine.summarize(list) }
     }
-    val maxHeat = remember(dayTotals, heatMode) {
-        when (heatMode) {
-            1 -> dayTotals.values.maxOfOrNull { it.expenseCents } ?: 0L
-            2 -> dayTotals.values.maxOfOrNull { it.incomeCents } ?: 0L
-            3 -> dayTotals.values.maxOfOrNull { abs(it.balanceCents) } ?: 0L
-            else -> 0L
-        }.coerceAtLeast(1L)
+    val heatStats = remember(dayTotals) {
+        val posExpenses = dayTotals.values.map { it.expenseCents }.filter { it > 0L }
+        val posIncomes = dayTotals.values.map { it.incomeCents }.filter { it > 0L }
+        val posBalances = dayTotals.values.map { it.balanceCents }.filter { it > 0L }
+        val negBalances = dayTotals.values.map { -it.balanceCents }.filter { it > 0L }
+        CalendarHeatStats(
+            avgExpense = if (posExpenses.isEmpty()) 0.0 else posExpenses.average(),
+            avgIncome = if (posIncomes.isEmpty()) 0.0 else posIncomes.average(),
+            avgPosBalance = if (posBalances.isEmpty()) Double.MIN_VALUE else posBalances.average(),
+            avgNegBalance = if (negBalances.isEmpty()) Double.MIN_VALUE else negBalances.average(),
+        )
     }
 
     val selectedDayList = remember(monthDetailsByDay, selectedDate) {
@@ -238,53 +242,98 @@ internal fun CalendarPage(
                                     val date = currentMonth.atDay(index)
                                     val totals = dayTotals[date]
                                     val selected = date == selectedDate
-                                    val heatValue = when (heatMode) {
-                                        1 -> totals?.expenseCents ?: 0L
-                                        2 -> totals?.incomeCents ?: 0L
-                                        3 -> totals?.balanceCents ?: 0L
-                                        else -> 0L
+                                    val expCents = totals?.expenseCents ?: 0L
+                                    val incCents = totals?.incomeCents ?: 0L
+                                    val balCents = totals?.balanceCents ?: 0L
+                                    val hasActivity = expCents > 0L || incCents > 0L
+
+                                    val cellBg = when (heatMode) {
+                                        1 -> if (expCents > 0L) {
+                                            expC.copy(alpha = xiaoxingHeatAlpha(expCents.toDouble(), heatStats.avgExpense, EXPENSE_HEAT_MULTIPLIERS))
+                                        } else Color.Transparent
+                                        2 -> if (incCents > 0L) {
+                                            incC.copy(alpha = xiaoxingHeatAlpha(incCents.toDouble(), heatStats.avgIncome, INCOME_HEAT_MULTIPLIERS))
+                                        } else Color.Transparent
+                                        3 -> if (hasActivity) {
+                                            if (balCents >= 0L) {
+                                                incC.copy(alpha = xiaoxingHeatAlpha(balCents.toDouble(), heatStats.avgPosBalance, INCOME_HEAT_MULTIPLIERS))
+                                            } else {
+                                                expC.copy(alpha = xiaoxingHeatAlpha((-balCents).toDouble(), heatStats.avgNegBalance, EXPENSE_HEAT_MULTIPLIERS))
+                                            }
+                                        } else Color.Transparent
+                                        else -> Color.Transparent
                                     }
-                                    val ratio = (abs(heatValue).toFloat() / maxHeat.toFloat()).coerceIn(0f, 1f)
-                                    val cellBg = when {
-                                        heatMode == 0 || totals == null || heatValue == 0L -> Color.Transparent
-                                        heatMode == 1 -> expC.copy(alpha = 0.08f + 0.30f * ratio)
-                                        heatMode == 2 -> incC.copy(alpha = 0.08f + 0.30f * ratio)
-                                        heatValue < 0L -> expC.copy(alpha = 0.08f + 0.30f * ratio)
-                                        else -> incC.copy(alpha = 0.08f + 0.30f * ratio)
+
+                                    val amountLines: List<Pair<String, Color>> = if (amountsHidden || !hasActivity) {
+                                        emptyList()
+                                    } else {
+                                        when (heatMode) {
+                                            0 -> buildList {
+                                                if (incCents > 0L) add(formatCalendarAmount(incCents) to incC)
+                                                if (expCents > 0L) add(formatCalendarAmount(expCents) to expC)
+                                            }
+                                            1 -> if (expCents > 0L) listOf(formatCalendarAmount(expCents) to expC) else emptyList()
+                                            2 -> if (incCents > 0L) listOf(formatCalendarAmount(incCents) to incC) else emptyList()
+                                            3 -> if (balCents >= 0L) {
+                                                listOf("+${formatCalendarAmount(balCents)}" to incC)
+                                            } else {
+                                                listOf(formatCalendarAmount(balCents) to expC)
+                                            }
+                                            else -> emptyList()
+                                        }
                                     }
+                                    val selectedBorderColor = if (heatMode == 0 || amountLines.isEmpty()) {
+                                        MiuixTheme.colorScheme.primary
+                                    } else {
+                                        amountLines.last().second
+                                    }
+
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(50.dp)
+                                            .height(60.dp)
                                             .squircleSurface(cellBg, 10.dp)
                                             .then(
-                                                if (selected) Modifier.squircleBorder(1.5.dp, MiuixTheme.colorScheme.primary, 10.dp)
+                                                if (selected) Modifier.squircleBorder(1.8.dp, selectedBorderColor, 10.dp)
                                                 else Modifier,
                                             )
                                             .clickable { selectedDate = date },
-                                        contentAlignment = Alignment.Center,
+                                        contentAlignment = Alignment.TopCenter,
                                     ) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 6.dp, start = 1.dp, end = 1.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
                                             Text(
                                                 text = index.toString(),
                                                 style = MiuixTheme.textStyles.body2.copy(
                                                     fontWeight = if (date == today || selected) FontWeight.Bold else FontWeight.Normal,
                                                 ),
                                                 color = if (date == today) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+                                                maxLines = 1,
                                             )
-                                            if (totals != null && heatMode != 0 && heatValue != 0L && !amountsHidden) {
+                                            amountLines.forEach { (amountText, amountColor) ->
                                                 Text(
-                                                    text = Money.format(abs(heatValue), showSymbol = false, grouping = false).removeSuffix(".00"),
+                                                    text = amountText,
                                                     fontSize = 9.sp,
-                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                    lineHeight = 11.sp,
+                                                    style = MiuixTheme.textStyles.footnote2.copy(
+                                                        fontSize = 9.sp,
+                                                        lineHeight = 11.sp,
+                                                        fontFeatureSettings = "tnum",
+                                                    ),
+                                                    color = amountColor,
                                                     maxLines = 1,
+                                                    softWrap = false,
                                                     overflow = TextOverflow.Clip,
                                                 )
                                             }
                                         }
                                     }
                                 } else {
-                                    Spacer(Modifier.weight(1f).height(50.dp))
+                                    Spacer(Modifier.weight(1f).height(60.dp))
                                 }
                             }
                         }
@@ -466,4 +515,54 @@ internal fun CalendarPage(
         },
         onDismiss = { showDateWheelPicker = false },
     )
+}
+
+private data class CalendarHeatStats(
+    val avgExpense: Double,
+    val avgIncome: Double,
+    val avgPosBalance: Double,
+    val avgNegBalance: Double,
+)
+
+private val EXPENSE_HEAT_MULTIPLIERS = doubleArrayOf(0.0, 0.3, 0.7, 1.5, 2.0)
+private val INCOME_HEAT_MULTIPLIERS = doubleArrayOf(0.0, 0.2, 0.6, 1.0, 1.5)
+private val CALENDAR_ONE_HUNDRED_MILLION = BigDecimal("100000000")
+private val CALENDAR_ONE_MILLION = BigDecimal("1000000")
+private val CALENDAR_TEN_THOUSAND = BigDecimal("10000")
+
+/**
+ * Matches Xiaoxing's `SecurityUtil.a` + `SecurityUtil.v` 5-level heatmap alpha scale (`0.10..0.50`).
+ */
+private fun xiaoxingHeatAlpha(value: Double, average: Double, multipliers: DoubleArray): Float {
+    if (value <= 0.0) return 0f
+    val thresholds = doubleArrayOf(
+        0.0,
+        multipliers[1] * average,
+        multipliers[2] * average,
+        multipliers[3] * average,
+        multipliers[4] * average,
+        Double.MAX_VALUE,
+    )
+    for (i in 0 until thresholds.size - 1) {
+        if (value >= thresholds[i] && value < thresholds[i + 1]) {
+            return (i + 1) * 0.10f
+        }
+    }
+    return 0.50f
+}
+
+/**
+ * Matches Xiaoxing's `com.cxincx.xxjz.utils.b.d(double)`:
+ * always 2 decimals (HALF_UP), `亿` for >= 1e8, `万` for >= 1e6, no grouping separators.
+ */
+private fun formatCalendarAmount(cents: Long): String {
+    val bd = BigDecimal.valueOf(cents, 2)
+    val absBd = bd.abs()
+    return when {
+        absBd >= CALENDAR_ONE_HUNDRED_MILLION ->
+            bd.divide(CALENDAR_ONE_HUNDRED_MILLION, 2, RoundingMode.HALF_UP).toPlainString() + "亿"
+        absBd >= CALENDAR_ONE_MILLION ->
+            bd.divide(CALENDAR_TEN_THOUSAND, 2, RoundingMode.HALF_UP).toPlainString() + "万"
+        else -> bd.setScale(2, RoundingMode.HALF_UP).toPlainString()
+    }
 }
