@@ -59,6 +59,7 @@ import com.kelsuita.starroad.domain.BudgetEngine
 import com.kelsuita.starroad.domain.BudgetFilterSpec
 import com.kelsuita.starroad.domain.BudgetProgress
 import com.kelsuita.starroad.domain.Money
+import com.kelsuita.starroad.sync.ChinaHolidayService
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -436,6 +437,20 @@ internal fun BudgetProgressRow(
                 if (progress.item.isCarryOver != 0) {
                     BudgetTagChip(tr("budget.badge_carry"), MiuixTheme.colorScheme.secondaryContainer, MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
+                val dayFilter = if (progress.item.isRepeat != 0) BudgetEngine.dayFilterOf(progress.item.type) else BudgetEngine.DAY_FILTER_ALL
+                if (dayFilter == BudgetEngine.DAY_FILTER_WORKDAY) {
+                    BudgetTagChip(
+                        tr(if (progress.isActiveToday) "budget.period_workday" else "budget.inactive_workday"),
+                        MiuixTheme.colorScheme.secondaryContainer,
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                } else if (dayFilter == BudgetEngine.DAY_FILTER_HOLIDAY) {
+                    BudgetTagChip(
+                        tr(if (progress.isActiveToday) "budget.period_holiday" else "budget.inactive_holiday"),
+                        MiuixTheme.colorScheme.secondaryContainer,
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -769,17 +784,92 @@ internal fun BudgetEditPage(
                             onCheckedChange = { isRepeat = it },
                         )
                         MiuixExpandableContent(expanded = isRepeat) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                listOf(
-                                    BudgetEngine.TYPE_MONTH to "budget.period_month",
-                                    BudgetEngine.TYPE_YEAR to "budget.period_year",
-                                    BudgetEngine.TYPE_WEEK to "budget.period_week",
-                                ).forEach { (type, key) ->
-                                    ActionCapsule(label = tr(key), selected = periodType == type, onClick = { periodType = type })
-                                }
+                            val currentBase = BudgetEngine.basePeriodOf(periodType)
+                            val currentFilter = BudgetEngine.dayFilterOf(periodType)
+                            val periodMenuIndex = when {
+                                currentFilter == BudgetEngine.DAY_FILTER_WORKDAY -> 4
+                                currentFilter == BudgetEngine.DAY_FILTER_HOLIDAY -> 5
+                                currentBase == BudgetEngine.TYPE_YEAR -> 0
+                                currentBase == BudgetEngine.TYPE_MONTH -> 1
+                                currentBase == BudgetEngine.TYPE_WEEK -> 2
+                                currentBase == BudgetEngine.TYPE_DAY -> 3
+                                else -> 1
+                            }
+                            val periodLabels = listOf(
+                                tr("budget.period_year"),
+                                tr("budget.period_month"),
+                                tr("budget.period_week"),
+                                tr("budget.period_day"),
+                                tr("budget.period_workday"),
+                                tr("budget.period_holiday"),
+                            )
+                            AppDropdownPreference(
+                                title = tr("budget.field_period"),
+                                items = periodLabels,
+                                selectedIndex = periodMenuIndex,
+                                onSelectedIndexChange = { idx ->
+                                    val baseForFilter = if (currentBase in 0..2) currentBase else BudgetEngine.TYPE_MONTH
+                                    periodType = when (idx) {
+                                        0 -> BudgetEngine.TYPE_YEAR
+                                        1 -> BudgetEngine.TYPE_MONTH
+                                        2 -> BudgetEngine.TYPE_WEEK
+                                        3 -> BudgetEngine.TYPE_DAY
+                                        4 -> BudgetEngine.encodePeriodType(baseForFilter, BudgetEngine.DAY_FILTER_WORKDAY)
+                                        5 -> BudgetEngine.encodePeriodType(baseForFilter, BudgetEngine.DAY_FILTER_HOLIDAY)
+                                        else -> BudgetEngine.TYPE_MONTH
+                                    }
+                                },
+                            )
+                            val isSpecialDayFilter = currentFilter != BudgetEngine.DAY_FILTER_ALL
+                            MiuixExpandableContent(expanded = isSpecialDayFilter) {
+                                val baseOptions = listOf(
+                                    BudgetEngine.TYPE_MONTH to tr("budget.period_month"),
+                                    BudgetEngine.TYPE_WEEK to tr("budget.period_week"),
+                                    BudgetEngine.TYPE_YEAR to tr("budget.period_year"),
+                                )
+                                val baseIdx = baseOptions.indexOfFirst { it.first == currentBase }.coerceAtLeast(0)
+                                AppDropdownPreference(
+                                    title = tr("budget.field_base_period"),
+                                    summary = tr(
+                                        if (currentFilter == BudgetEngine.DAY_FILTER_WORKDAY) {
+                                            "budget.field_workday_summary"
+                                        } else {
+                                            "budget.field_holiday_summary"
+                                        },
+                                    ),
+                                    items = baseOptions.map { it.second },
+                                    selectedIndex = baseIdx,
+                                    onSelectedIndexChange = { idx ->
+                                        val nextBase = baseOptions.getOrNull(idx)?.first ?: BudgetEngine.TYPE_MONTH
+                                        periodType = BudgetEngine.encodePeriodType(nextBase, currentFilter)
+                                    },
+                                )
+                                val ctx = androidx.compose.ui.platform.LocalContext.current
+                                var syncingHoliday by remember { mutableStateOf(false) }
+                                val lastSync = ChinaHolidayService.lastSyncMs(ctx)
+                                BasicComponent(
+                                    title = if (syncingHoliday) tr("cycle.holiday.syncing") else tr("cycle.holiday.sync"),
+                                    summary = if (lastSync > 0L) {
+                                        tr("cycle.holiday.last_sync", dayFmt.format(Date(lastSync)))
+                                    } else {
+                                        tr("cycle.holiday.auto_summary")
+                                    },
+                                    onClick = {
+                                        if (syncingHoliday) return@BasicComponent
+                                        syncingHoliday = true
+                                        scope.launch {
+                                            val res = ChinaHolidayService.syncIfNeeded(ctx, force = true)
+                                            syncingHoliday = false
+                                            if (res.errorMessage != null) {
+                                                onShowNotice(tr("cycle.holiday.failed", res.errorMessage))
+                                            } else {
+                                                onShowNotice(
+                                                    tr("cycle.holiday.updated", res.holidayCount, res.makeupWorkdayCount),
+                                                )
+                                            }
+                                        }
+                                    },
+                                )
                             }
                             SwitchPreference(
                                 title = tr("budget.field_carry_over"),

@@ -4,6 +4,7 @@ import com.kelsuita.starroad.data.db.BudgetItemEntity
 import com.kelsuita.starroad.data.db.BudgetItemFilterEntity
 import com.kelsuita.starroad.data.db.DetailEntity
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
@@ -69,6 +70,7 @@ data class BudgetProgress(
     val dailyAvailableCents: Long,
     val progress: Float,
     val isOverspent: Boolean,
+    val isActiveToday: Boolean = true,
 )
 
 /**
@@ -83,6 +85,11 @@ object BudgetEngine {
     const val TYPE_MONTH = 0
     const val TYPE_YEAR = 1
     const val TYPE_WEEK = 2
+    const val TYPE_DAY = 3
+
+    const val DAY_FILTER_ALL = 0
+    const val DAY_FILTER_WORKDAY = 1
+    const val DAY_FILTER_HOLIDAY = 2
 
     const val DETAIL_EXPENSE = 0
     const val DETAIL_INCOME = 1
@@ -94,6 +101,22 @@ object BudgetEngine {
     const val KIND_SHOP = "shop"
     const val KIND_TAG = "tag"
 
+    fun basePeriodOf(type: Int): Int = (type % 10).let { if (it in 0..3) it else TYPE_MONTH }
+
+    fun dayFilterOf(type: Int): Int = (type / 10).let { if (it in 0..2) it else DAY_FILTER_ALL }
+
+    fun encodePeriodType(basePeriod: Int, dayFilter: Int): Int {
+        val base = if (basePeriod in 0..3) basePeriod else TYPE_MONTH
+        val filter = if (dayFilter in 0..2) dayFilter else DAY_FILTER_ALL
+        return if (filter == DAY_FILTER_ALL) base else filter * 10 + base
+    }
+
+    fun matchesDayFilter(date: LocalDate, type: Int): Boolean = when (dayFilterOf(type)) {
+        DAY_FILTER_WORKDAY -> CycleEngine.isChinaLegalWorkday(date)
+        DAY_FILTER_HOLIDAY -> !CycleEngine.isChinaLegalWorkday(date)
+        else -> true
+    }
+
     fun currentRange(
         item: BudgetItemEntity,
         nowMs: Long,
@@ -104,9 +127,10 @@ object BudgetEngine {
         if (item.isRepeat == 0) {
             return PeriodRange(item.startDateMs, maxOf(item.endDateMs, item.startDateMs + 1L))
         }
-        return when (item.type) {
+        return when (basePeriodOf(item.type)) {
             TYPE_YEAR -> DatePeriods.yearRange(nowMs, monthStart, zoneId)
             TYPE_WEEK -> DatePeriods.weekRange(nowMs, weekStart, zoneId)
+            TYPE_DAY -> DatePeriods.dayRange(nowMs, zoneId)
             else -> DatePeriods.monthRange(nowMs, monthStart, zoneId)
         }
     }
@@ -133,13 +157,16 @@ object BudgetEngine {
         filters: BudgetFilterSpec,
         details: List<DetailEntity>,
         range: PeriodRange,
+        zoneId: ZoneId = ZoneId.systemDefault(),
     ): Long {
+        val filterDays = item.isRepeat != 0 && dayFilterOf(item.type) != DAY_FILTER_ALL
         var income = 0L
         var expense = 0L
         for (d in details) {
             if (d.isDeleted != 0 || d.isPre != 0 || d.bx != 0 || d.isReimbursement != 0) continue
             if (d.bookId != item.bookId) continue
             if (!range.contains(d.timeMs)) continue
+            if (filterDays && !matchesDayFilter(DatePeriods.localDateOf(d.timeMs, zoneId), item.type)) continue
             if (d.detailType != 0 && d.detailType != 1) continue
             if (!matchesFilters(d, filters)) continue
             val net = d.amountCents - d.refundAmountCents
@@ -184,13 +211,25 @@ object BudgetEngine {
     ): BudgetProgress {
         val range = currentRange(item, nowMs, monthStart, weekStart, zoneId)
         val available = availableCents(item, nowMs)
-        val used = usedCents(item, filters, details, range)
+        val used = usedCents(item, filters, details, range, zoneId)
         val remaining = available - used
-        val todayUsed = usedCents(item, filters, details, DatePeriods.dayRange(nowMs, zoneId))
         val today = DatePeriods.localDateOf(nowMs, zoneId)
+        val filterDays = item.isRepeat != 0 && dayFilterOf(item.type) != DAY_FILTER_ALL
+        val activeToday = !filterDays || matchesDayFilter(today, item.type)
+        val todayUsed = if (activeToday) usedCents(item, filters, details, DatePeriods.dayRange(nowMs, zoneId), zoneId) else 0L
         val endDate = Instant.ofEpochMilli(range.endMs).atZone(zoneId).toLocalDate()
-        val remainingDays = ChronoUnit.DAYS.between(today, endDate).toInt().coerceAtLeast(1)
-        val dailyAvailable = if (remaining > 0L) remaining / remainingDays else 0L
+        val remainingDays = if (filterDays) {
+            var count = 0
+            var cur = today
+            while (cur.isBefore(endDate)) {
+                if (matchesDayFilter(cur, item.type)) count++
+                cur = cur.plusDays(1)
+            }
+            count
+        } else {
+            ChronoUnit.DAYS.between(today, endDate).toInt().coerceAtLeast(1)
+        }
+        val dailyAvailable = if (remaining > 0L && remainingDays > 0) remaining / remainingDays else 0L
         val progress = when {
             available > 0L -> (used.toFloat() / available.toFloat()).coerceIn(0f, 1.5f)
             used > 0L -> 1f
@@ -209,6 +248,7 @@ object BudgetEngine {
             dailyAvailableCents = dailyAvailable,
             progress = progress,
             isOverspent = isOverspent,
+            isActiveToday = activeToday,
         )
     }
 
