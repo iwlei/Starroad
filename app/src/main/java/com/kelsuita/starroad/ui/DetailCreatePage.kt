@@ -224,7 +224,6 @@ internal fun DetailCreatePage(
     val instCountState = rememberTextFieldState("12")
     val instFeeState = rememberTextFieldState()
     var instBillType by remember { mutableStateOf(false) }
-    var showMemberSplitSheet by remember { mutableStateOf(false) }
     var preferentialCents by rememberSaveable { mutableLongStateOf(0L) }
     var handlingFeeCents by rememberSaveable { mutableLongStateOf(0L) }
     var outIncludeHandlingFee by rememberSaveable { mutableStateOf(true) }
@@ -422,7 +421,9 @@ internal fun DetailCreatePage(
                         selectedMemberId = parsedMembers.first().first
                         memberSplits = emptyList()
                     } else {
-                        selectedMemberId = 0L
+                        selectedMemberId = members.firstOrNull { it.isDefault != 0 }?.id
+                            ?: members.firstOrNull()?.id
+                            ?: 0L
                         memberSplits = emptyList()
                     }
                     attachedImagePath = d.img
@@ -1543,11 +1544,27 @@ internal fun DetailCreatePage(
         members = members,
         selectedMemberId = selectedMemberId,
         memberSplits = memberSplits,
+        totalCents = calcState.amountCentsOrNull() ?: 0L,
+        currencyCode = selectedCurrency?.code ?: "CNY",
         onSelectSingle = { mid ->
             selectedMemberId = mid
             memberSplits = emptyList()
         },
-        onOpenMultiSplit = { showMemberSplitSheet = true },
+        onSaveMultiSplit = { splits ->
+            memberSplits = splits
+            selectedMemberId = splits.firstOrNull()?.first ?: selectedMemberId
+        },
+        onCreateMember = { name ->
+            val repo = masterRepo ?: return@DetailMemberPickerSheet
+            scope.launch {
+                val id = repo.saveMember(MemberEntity(bookId = currentBook?.id ?: 1L, name = name))
+                if (id > 0L) {
+                    selectedMemberId = id
+                    memberSplits = emptyList()
+                    onShowNotice(tr("common.saved"))
+                }
+            }
+        },
         onDismiss = { showMemberPicker = false },
     )
 
@@ -1944,72 +1961,6 @@ internal fun DetailCreatePage(
                 colors = ButtonDefaults.buttonColorsPrimary(),
             ) {
                 Text(tr("detail.create.copy_group"), color = MiuixTheme.colorScheme.onPrimary)
-            }
-        }
-    }
-
-    AppBottomSheet(
-        show = showMemberSplitSheet,
-        title = tr("detail.create.member_split_title"),
-        onDismissRequest = { showMemberSplitSheet = false },
-    ) { p ->
-        val total = calcState.amountCentsOrNull() ?: 0L
-        var pickedIds by remember(showMemberSplitSheet, memberSplits) {
-            mutableStateOf(memberSplits.map { it.first }.toSet())
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .sheetMaxHeight(0.64f)
-                .padding(start = 16.dp, end = 16.dp, top = p.calculateTopPadding() + 8.dp, bottom = p.calculateBottomPadding() + 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = tr("detail.create.member_split_summary"),
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-            SheetCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                members.filter { it.isDeleted == 0 }.forEach { m ->
-                    val checked = m.id in pickedIds
-                    BasicComponent(
-                        title = m.name,
-                        endActions = {
-                            if (checked) Icon(iconOk, null, tint = MiuixTheme.colorScheme.primary)
-                        },
-                        onClick = {
-                            pickedIds = if (checked) pickedIds - m.id else pickedIds + m.id
-                        },
-                    )
-                }
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextButton(
-                    text = tr("detail.create.member_split_clear"),
-                    onClick = {
-                        memberSplits = emptyList()
-                        showMemberSplitSheet = false
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                Button(
-                    onClick = {
-                        val list = pickedIds.toList()
-                        if (list.size >= 2 && total > 0L) {
-                            val each = total / list.size
-                            val rem = total - each * list.size
-                            memberSplits = list.mapIndexed { idx, mId -> mId to (each + if (idx == 0) rem else 0L) }
-                            selectedMemberId = list.first()
-                        } else {
-                            memberSplits = emptyList()
-                        }
-                        showMemberSplitSheet = false
-                    },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                ) {
-                    Text(tr("common.confirm"), color = MiuixTheme.colorScheme.onPrimary)
-                }
             }
         }
     }

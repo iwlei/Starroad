@@ -619,11 +619,26 @@ class MasterDataRepository(private val database: StarroadDatabase) {
 
     // ---------------------------------------------------------------- Members
     suspend fun saveMember(member: MemberEntity): Long = withContext(Dispatchers.IO) {
-        if (member.id == 0L) {
-            database.memberDao().insertMember(member.copy(name = member.name.trim(), sortOrder = database.memberDao().maxSortOrder(member.bookId) + 1L))
-        } else {
-            database.memberDao().updateMember(member.copy(name = member.name.trim()))
-            member.id
+        database.withTransaction {
+            val clean = member.copy(name = member.name.trim())
+            if (clean.isDefault != 0) {
+                database.memberDao().clearDefaultForBook(clean.bookId)
+            }
+            if (clean.id == 0L) {
+                database.memberDao().insertMember(
+                    clean.copy(sortOrder = database.memberDao().maxSortOrder(clean.bookId) + 1L),
+                )
+            } else {
+                database.memberDao().updateMember(clean)
+                clean.id
+            }
+        }
+    }
+
+    suspend fun setDefaultMember(bookId: Long, memberId: Long) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            database.memberDao().clearDefaultForBook(bookId)
+            database.memberDao().setDefaultById(memberId)
         }
     }
 

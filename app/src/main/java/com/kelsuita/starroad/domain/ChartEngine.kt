@@ -461,10 +461,13 @@ object ChartEngine {
     ): List<Triple<Long, String, Long>> {
         val text = raw?.trim().orEmpty()
         if (text.isEmpty()) return listOf(Triple(0L, defaultMemberName, netCents))
-        if (text.startsWith("{")) {
+        if (text.startsWith("{") || text.startsWith("[")) {
             val parsed = runCatching {
-                val root = Json.parseToJsonElement(text) as? JsonObject ?: return@runCatching null
-                val arr = root["data"] as? JsonArray ?: return@runCatching null
+                val arr = when (val root = Json.parseToJsonElement(text)) {
+                    is JsonArray -> root
+                    is JsonObject -> root["data"] as? JsonArray
+                    else -> null
+                } ?: return@runCatching null
                 val items = arr.mapNotNull { el ->
                     val obj = el as? JsonObject ?: return@mapNotNull null
                     val mid = (obj["memberId"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null

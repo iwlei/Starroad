@@ -518,6 +518,12 @@ interface MemberDao {
     @Query("UPDATE member SET sort_order = :order WHERE id = :id")
     suspend fun updateSortOrder(id: Long, order: Long)
 
+    @Query("UPDATE member SET is_default = 0 WHERE book_id = :bookId AND is_default != 0")
+    suspend fun clearDefaultForBook(bookId: Long)
+
+    @Query("UPDATE member SET is_default = 1 WHERE id = :id")
+    suspend fun setDefaultById(id: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<MemberEntity>)
 

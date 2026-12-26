@@ -1,5 +1,6 @@
 package com.kelsuita.starroad.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,6 +28,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.kelsuita.starroad.data.db.AccountEntity
@@ -52,9 +55,11 @@ import kotlinx.serialization.json.longOrNull
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -829,10 +834,63 @@ internal fun DetailMemberPickerSheet(
     members: List<MemberEntity>,
     selectedMemberId: Long,
     memberSplits: List<Pair<Long, Long>>,
+    totalCents: Long,
+    currencyCode: String,
     onSelectSingle: (Long) -> Unit,
-    onOpenMultiSplit: () -> Unit,
+    onSaveMultiSplit: (List<Pair<Long, Long>>) -> Unit,
+    onCreateMember: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
+    val activeMembers = remember(members) { members.filter { it.isDeleted == 0 } }
+    var mode by remember(show) { mutableIntStateOf(if (memberSplits.size >= 2) 1 else 0) }
+    var pickedIds by remember(show, memberSplits, selectedMemberId) {
+        mutableStateOf(
+            if (memberSplits.size >= 2) {
+                memberSplits.map { it.first }.toSet()
+            } else if (selectedMemberId > 0L) {
+                setOf(selectedMemberId)
+            } else {
+                activeMembers.firstOrNull { it.isDefault != 0 }?.let { setOf(it.id) } ?: emptySet()
+            },
+        )
+    }
+    var customAmounts by remember(show, memberSplits) {
+        mutableStateOf(
+            if (memberSplits.size >= 2) memberSplits.toMap() else emptyMap(),
+        )
+    }
+    var editingAmountMember by remember { mutableStateOf<MemberEntity?>(null) }
+    val editAmountState = rememberTextFieldState()
+    var showCreateDialog by remember { mutableStateOf(false) }
+    val newMemberNameState = rememberTextFieldState()
+
+    fun computeSplits(ids: Set<Long>, custom: Map<Long, Long>): Map<Long, Long> {
+        val ordered = activeMembers.map { it.id }.filter { it in ids }
+        if (ordered.isEmpty()) return emptyMap()
+        if (totalCents <= 0L) return ordered.associateWith { custom[it] ?: 0L }
+        val locked = ordered.filter { it in custom }
+        val unlocked = ordered.filter { it !in custom }
+        if (unlocked.isEmpty()) {
+            return ordered.associateWith { (custom[it] ?: 0L).coerceAtLeast(0L) }
+        }
+        val lockedSum = locked.sumOf { (custom[it] ?: 0L).coerceAtLeast(0L) }
+        val remain = (totalCents - lockedSum).coerceAtLeast(0L)
+        val each = remain / unlocked.size
+        val extra = remain - each * unlocked.size
+        val result = LinkedHashMap<Long, Long>(ordered.size)
+        for (id in locked) result[id] = (custom[id] ?: 0L).coerceAtLeast(0L)
+        unlocked.forEachIndexed { idx, id ->
+            result[id] = each + if (idx == 0) extra else 0L
+        }
+        return result
+    }
+
+    val splitMap = remember(pickedIds, customAmounts, totalCents, activeMembers) {
+        computeSplits(pickedIds, customAmounts)
+    }
+    val allSelected = activeMembers.isNotEmpty() && activeMembers.all { it.id in pickedIds }
+    val anySelected = activeMembers.any { it.id in pickedIds }
+
     AppBottomSheet(
         show = show,
         title = tr("picker.member.title"),
@@ -841,7 +899,7 @@ internal fun DetailMemberPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .sheetMaxHeight(0.68f)
+                .sheetMaxHeight(0.72f)
                 .verticalScroll(rememberScrollState())
                 .padding(
                     start = 16.dp,
@@ -851,50 +909,247 @@ internal fun DetailMemberPickerSheet(
                 ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (members.size >= 2) {
+            if (activeMembers.size >= 2) {
+                TabRow(
+                    tabs = listOf(tr("detail.member.single"), tr("detail.member.multi")),
+                    selectedTabIndex = mode,
+                    onTabSelected = { next ->
+                        mode = next
+                        if (next == 1 && pickedIds.isEmpty()) {
+                            val fallback = selectedMemberId.takeIf { it > 0L }
+                                ?: activeMembers.firstOrNull { it.isDefault != 0 }?.id
+                                ?: activeMembers.firstOrNull()?.id
+                            if (fallback != null) pickedIds = setOf(fallback)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            if (mode == 1 && activeMembers.size >= 2) {
                 SheetCard(insideMargin = PaddingValues(0.dp)) {
                     BasicComponent(
-                        title = if (memberSplits.size >= 2) tr("detail.member.multi_split_selected", memberSplits.size) else tr("detail.member.multi_split"),
-                        summary = tr("detail.member.multi_split_summary"),
-                        startAction = {
-                            ColoredSymbolBadge(iconMembers, SettingsAccents.Teal, sizeDp = 30, iconSizeDp = 16, cornerDp = 8)
+                        title = tr("detail.member.select_all"),
+                        summary = if (totalCents > 0L) {
+                            tr("detail.member.total_amount", Money.format(totalCents, currencyCode))
+                        } else {
+                            null
                         },
-                        endActions = {
-                            Icon(iconChevronForward, null, tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
+                        startAction = {
+                            Checkbox(
+                                state = when {
+                                    allSelected -> ToggleableState.On
+                                    anySelected -> ToggleableState.Indeterminate
+                                    else -> ToggleableState.Off
+                                },
+                                onClick = {
+                                    pickedIds = if (allSelected) emptySet() else activeMembers.map { it.id }.toSet()
+                                    customAmounts = emptyMap()
+                                },
+                            )
                         },
                         onClick = {
-                            onDismiss()
-                            onOpenMultiSplit()
+                            pickedIds = if (allSelected) emptySet() else activeMembers.map { it.id }.toSet()
+                            customAmounts = emptyMap()
                         },
                     )
                 }
             }
+
             SheetCard(insideMargin = PaddingValues(0.dp)) {
-                BasicComponent(
-                    title = tr("detail.member.none"),
-                    endActions = {
-                        if (memberSplits.isEmpty() && selectedMemberId == 0L) {
-                            Icon(iconOk, null, tint = MiuixTheme.colorScheme.primary)
-                        }
-                    },
-                    onClick = {
-                        onSelectSingle(0L)
-                        onDismiss()
-                    },
-                )
-                members.forEach { m ->
-                    BasicComponent(
-                        title = m.name,
-                        endActions = {
-                            if (memberSplits.isEmpty() && m.id == selectedMemberId) {
-                                Icon(iconOk, null, tint = MiuixTheme.colorScheme.primary)
+                activeMembers.forEach { m ->
+                    val icon = if (m.icon.isNullOrBlank()) {
+                        iconMembers
+                    } else {
+                        CategoryIcons.resolve(m.icon, m.name, null, 0)
+                    }
+                    if (mode == 0 || activeMembers.size < 2) {
+                        BasicComponent(
+                            title = m.name,
+                            summary = if (m.isDefault != 0) tr("master.member.default_badge") else null,
+                            startAction = {
+                                ColoredSymbolBadge(icon, SettingsAccents.Teal, sizeDp = 30, iconSizeDp = 16, cornerDp = 8)
+                            },
+                            endActions = {
+                                if (memberSplits.size < 2 && m.id == selectedMemberId) {
+                                    Icon(iconOk, null, tint = MiuixTheme.colorScheme.primary)
+                                }
+                            },
+                            onClick = {
+                                onSelectSingle(m.id)
+                                onDismiss()
+                            },
+                        )
+                    } else {
+                        val checked = m.id in pickedIds
+                        val amt = splitMap[m.id] ?: 0L
+                        BasicComponent(
+                            title = m.name,
+                            summary = if (m.isDefault != 0) tr("master.member.default_badge") else null,
+                            startAction = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Checkbox(
+                                        state = ToggleableState(checked),
+                                        onClick = {
+                                            pickedIds = if (checked) pickedIds - m.id else pickedIds + m.id
+                                            customAmounts = customAmounts - m.id
+                                        },
+                                    )
+                                    ColoredSymbolBadge(icon, SettingsAccents.Teal, sizeDp = 30, iconSizeDp = 16, cornerDp = 8)
+                                }
+                            },
+                            endActions = {
+                                if (checked) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clickable {
+                                                editingAmountMember = m
+                                                editAmountState.setTextAndPlaceCursorAtEnd(
+                                                    if (amt > 0L) "%.2f".format(Locale.US, amt / 100.0) else "",
+                                                )
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = Money.format(amt, currencyCode),
+                                            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                                            color = MiuixTheme.colorScheme.primary,
+                                        )
+                                        Icon(
+                                            iconEdit,
+                                            contentDescription = tr("common.edit"),
+                                            modifier = Modifier.size(14.dp),
+                                            tint = MiuixTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            },
+                            onClick = {
+                                pickedIds = if (checked) pickedIds - m.id else pickedIds + m.id
+                                customAmounts = customAmounts - m.id
+                            },
+                        )
+                    }
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (onCreateMember != null) {
+                    TextButton(
+                        text = tr("master.member.new"),
+                        onClick = {
+                            newMemberNameState.setTextAndPlaceCursorAtEnd("")
+                            showCreateDialog = true
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (mode == 1 && activeMembers.size >= 2) {
+                    Button(
+                        onClick = {
+                            val ordered = activeMembers.map { it.id }.filter { it in pickedIds }
+                            when {
+                                ordered.size >= 2 -> {
+                                    val splits = ordered.map { id -> id to (splitMap[id] ?: 0L) }
+                                    onSaveMultiSplit(splits)
+                                    onDismiss()
+                                }
+                                ordered.size == 1 -> {
+                                    onSelectSingle(ordered.first())
+                                    onDismiss()
+                                }
+                                else -> {
+                                    val defId = activeMembers.firstOrNull { it.isDefault != 0 }?.id
+                                        ?: activeMembers.firstOrNull()?.id
+                                    if (defId != null) onSelectSingle(defId)
+                                    onDismiss()
+                                }
                             }
                         },
-                        onClick = {
-                            onSelectSingle(m.id)
-                            onDismiss()
-                        },
-                    )
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                    ) {
+                        Text(tr("common.confirm"), color = MiuixTheme.colorScheme.onPrimary)
+                    }
+                }
+            }
+        }
+    }
+
+    AppDialog(
+        show = editingAmountMember != null,
+        title = tr("detail.member.edit_amount_title", editingAmountMember?.name.orEmpty()),
+        onDismissRequest = { editingAmountMember = null },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SheetTextField(
+                state = editAmountState,
+                label = tr("detail.member.edit_amount_hint"),
+                useLabelAsPlaceholder = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(
+                    text = tr("common.cancel"),
+                    onClick = { editingAmountMember = null },
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = {
+                        val m = editingAmountMember
+                        val parsed = editAmountState.text.toString().trim().toDoubleOrNull()
+                        if (m != null && parsed != null && parsed >= 0.0) {
+                            customAmounts = customAmounts + (m.id to Money.yuanToCents(parsed))
+                        }
+                        editingAmountMember = null
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    Text(tr("common.confirm"), color = MiuixTheme.colorScheme.onPrimary)
+                }
+            }
+        }
+    }
+
+    AppDialog(
+        show = showCreateDialog,
+        title = tr("master.member.new"),
+        onDismissRequest = { showCreateDialog = false },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SheetTextField(
+                state = newMemberNameState,
+                label = tr("master.member.name"),
+                useLabelAsPlaceholder = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(
+                    text = tr("common.cancel"),
+                    onClick = { showCreateDialog = false },
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = {
+                        val name = newMemberNameState.text.toString().trim()
+                        if (name.isNotEmpty()) {
+                            onCreateMember?.invoke(name)
+                            showCreateDialog = false
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    Text(tr("common.save"), color = MiuixTheme.colorScheme.onPrimary)
                 }
             }
         }
@@ -929,13 +1184,16 @@ internal fun parseCategoryDefaultsMap(raw: String?): Map<Long, CategoryDefaultEn
     }.getOrDefault(emptyMap())
 }
 
-/** Parses `DetailEntity.memberAmount` JSON (`{"data":[{"memberId":1,"amount":12.34}]}`) back into `(memberId, cents)` pairs. */
+/** Parses `DetailEntity.memberAmount` JSON (`{"data":[...]}` or legacy `[...]`) into `(memberId, cents)` pairs. */
 internal fun parseMemberAmountSplits(raw: String?): List<Pair<Long, Long>> {
     val text = raw?.trim().orEmpty()
-    if (!text.startsWith("{")) return emptyList()
+    if (!text.startsWith("{") && !text.startsWith("[")) return emptyList()
     return runCatching {
-        val root = DetailSheetsJson.parseToJsonElement(text) as? JsonObject ?: return@runCatching emptyList()
-        val arr = root["data"] as? JsonArray ?: return@runCatching emptyList()
+        val arr = when (val root = DetailSheetsJson.parseToJsonElement(text)) {
+            is JsonArray -> root
+            is JsonObject -> root["data"] as? JsonArray
+            else -> null
+        } ?: return@runCatching emptyList()
         arr.mapNotNull { el ->
             val obj = el as? JsonObject ?: return@mapNotNull null
             val mid = (obj["memberId"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null

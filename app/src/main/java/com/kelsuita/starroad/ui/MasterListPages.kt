@@ -275,11 +275,13 @@ internal fun MemberManagePage(
     var editing by remember { mutableStateOf<MemberEntity?>(null) }
     val nameState = rememberTextFieldState()
     var pickedIcon by remember { mutableStateOf<String?>(null) }
+    var isDefaultMember by remember { mutableStateOf(false) }
 
     fun openEdit(m: MemberEntity?) {
         editing = m
         nameState.setTextAndPlaceCursorAtEnd(m?.name.orEmpty())
         pickedIcon = m?.icon
+        isDefaultMember = (m?.isDefault ?: 0) != 0
         showEditor = true
     }
 
@@ -344,6 +346,16 @@ internal fun MemberManagePage(
     AppBottomSheet(showEditor, tr(if (editing == null) "master.member.new" else "master.member.edit"), { showEditor = false }) { p ->
         Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = p.calculateTopPadding() + 8.dp, bottom = p.calculateBottomPadding() + 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SheetTextField(nameState, label = tr("master.member.name"), useLabelAsPlaceholder = true, lineLimits = TextFieldLineLimits.SingleLine, modifier = Modifier.fillMaxWidth())
+            SheetCard(insideMargin = PaddingValues(0.dp)) {
+                val alreadyDefault = (editing?.isDefault ?: 0) != 0
+                SwitchPreference(
+                    title = tr("master.member.set_default"),
+                    summary = tr(if (alreadyDefault) "master.member.default_locked" else "master.member.set_default_summary"),
+                    checked = isDefaultMember,
+                    onCheckedChange = { if (!alreadyDefault) isDefaultMember = it },
+                    enabled = !alreadyDefault,
+                )
+            }
             Text(
                 tr("category.manage.icon"),
                 style = MiuixTheme.textStyles.footnote1,
@@ -363,6 +375,7 @@ internal fun MemberManagePage(
                     val entity = (editing ?: MemberEntity(bookId = bookId, name = name)).copy(
                         name = name,
                         icon = pickedIcon,
+                        isDefault = if (isDefaultMember) 1 else 0,
                     )
                     scope.launch { masterRepo.saveMember(entity); showEditor = false; onShowNotice(tr("common.saved")) }
                 }, Modifier.weight(1f), colors = ButtonDefaults.buttonColorsPrimary()) {

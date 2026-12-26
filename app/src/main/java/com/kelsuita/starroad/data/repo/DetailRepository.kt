@@ -1003,10 +1003,13 @@ class DetailRepository(private val database: StarroadDatabase) {
         }
     }
 
-    private fun encodeMultiMemberSplits(splits: List<Pair<Long, Long>>): String =
-        splits.joinToString(prefix = "[", postfix = "]") { (mId, amt) ->
-            """{"memberId":$mId,"amount":${amt / 100.0}}"""
+    private fun encodeMultiMemberSplits(splits: List<Pair<Long, Long>>): String {
+        val items = splits.joinToString(prefix = "[", postfix = "]") { (mId, amt) ->
+            val yuan = "%.2f".format(Locale.US, kotlin.math.abs(amt) / 100.0)
+            """{"memberId":$mId,"amount":$yuan}"""
         }
+        return """{"data":$items}"""
+    }
 
     companion object {
         /** Xiaoxing magic currencyRate values for linked companion rows. */
