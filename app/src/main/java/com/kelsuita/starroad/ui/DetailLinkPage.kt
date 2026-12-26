@@ -106,6 +106,10 @@ internal fun DetailLinkPage(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val renameState = rememberTextFieldState()
 
+    AppBackHandler(enabled = selectionMode) {
+        selectionMode = false
+        selectedIds = emptySet()
+    }
     InterceptBack(enabled = selectionMode) {
         selectionMode = false
         selectedIds = emptySet()

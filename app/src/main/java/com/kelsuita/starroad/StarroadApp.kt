@@ -1216,7 +1216,9 @@ internal fun StarroadApp(
                         )
                     }
 
-                    entry<StarroadRoute.DetailList>(swipeDismiss = swipeDismissDir) { route ->
+                    entry<StarroadRoute.DetailList>(
+                        swipeDismiss = if (backInterceptor.isActive) NavSwipeDirection.None else swipeDismissDir,
+                    ) { route ->
                         val drillDetails = if (route.allBooks) allDetails else bookDetails
                         val range = if (route.startMs != null && route.endMs != null) {
                             PeriodRange(route.startMs, route.endMs)
@@ -1326,7 +1328,9 @@ internal fun StarroadApp(
                         )
                     }
 
-                    entry<StarroadRoute.DetailLink>(swipeDismiss = swipeDismissDir) { route ->
+                    entry<StarroadRoute.DetailLink>(
+                        swipeDismiss = if (backInterceptor.isActive) NavSwipeDirection.None else swipeDismissDir,
+                    ) { route ->
                         DetailLinkPage(
                             linkId = route.linkId,
                             fromDetailId = route.fromDetailId,

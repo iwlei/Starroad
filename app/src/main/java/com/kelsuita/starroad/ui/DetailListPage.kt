@@ -179,6 +179,10 @@ internal fun DetailListPage(
     // Expandable groups state for Year/All view (first group expanded by default)
     val expandedGroups = remember { mutableStateMapOf<String, Boolean>() }
 
+    AppBackHandler(enabled = selectionMode) {
+        selectionMode = false
+        selectedIds = emptySet()
+    }
     InterceptBack(enabled = selectionMode) {
         selectionMode = false
         selectedIds = emptySet()
