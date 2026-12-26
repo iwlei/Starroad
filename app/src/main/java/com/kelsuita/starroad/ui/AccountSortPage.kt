@@ -6,13 +6,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import com.kelsuita.starroad.data.AccountingSettings
 import com.kelsuita.starroad.data.db.AccountEntity
@@ -22,7 +21,6 @@ import com.kelsuita.starroad.data.tr
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -50,19 +48,30 @@ internal fun AccountSortPage(
     val activeAccounts = remember(accounts) {
         accounts.filter { it.isDeleted == 0 }
     }
-    val effectiveGroups = remember(activeAccounts, groups) {
+    val visibleAccounts = remember(activeAccounts) {
+        activeAccounts.filter { it.isHidden == 0 }
+    }
+    val hiddenAccounts = remember(activeAccounts) {
+        activeAccounts
+            .filter { it.isHidden != 0 }
+            .sortedWith(compareBy<AccountEntity> { it.sortOrder }.thenBy { it.id })
+    }
+    val groupedVisible = remember(visibleAccounts, groups) {
         val persistedMap = groups.associateBy { it.id }
-        val activeTypes = activeAccounts.filter { it.isHidden == 0 }.map { it.type }.distinct()
-        activeTypes.map { type ->
+        val byType = visibleAccounts.groupBy { it.type }
+        byType.keys.map { type ->
             val key = accountGroupKeyForType(type)
-            val existing = persistedMap[key]
-            existing ?: AccountGroupEntity(
+            val groupEntity = persistedMap[key] ?: AccountGroupEntity(
                 id = key,
                 name = accountTypeLabel(type, groups),
                 sortOrder = type.toLong() + 1000L,
             )
-        }.sortedWith(compareBy<AccountGroupEntity> { it.sortOrder }.thenBy { it.id })
+            val items = byType[type].orEmpty()
+                .sortedWith(compareBy<AccountEntity> { it.sortOrder }.thenBy { it.id })
+            groupEntity to items
+        }.sortedWith(compareBy<Pair<AccountGroupEntity, List<AccountEntity>>> { it.first.sortOrder }.thenBy { it.first.id })
     }
+    val effectiveGroups = remember(groupedVisible) { groupedVisible.map { it.first } }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -102,7 +111,7 @@ internal fun AccountSortPage(
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    item {
+                    item(key = "sort_mode_card") {
                         Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
                             AppDropdownPreference(
                                 title = tr("account.sort.mode"),
@@ -132,8 +141,10 @@ internal fun AccountSortPage(
                                         scope.launch { masterRepo.reorderAccountGroups(ordered) }
                                     },
                                 ) { g, _ ->
+                                    val count = groupedVisible.firstOrNull { it.first.id == g.id }?.second?.size ?: 0
                                     BasicComponent(
                                         title = g.name,
+                                        summary = tr("account.sort.group_count", count),
                                         endActions = {
                                             Icon(iconDragHandle, null, tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
                                         },
@@ -143,32 +154,65 @@ internal fun AccountSortPage(
                         }
                     }
 
-                    if (settings.accountSortMode == 0 && activeAccounts.isNotEmpty()) {
-                        item(key = "sort_accounts") {
-                            CardSection(tr("account.sort.accounts_section")) {
-                                DragReorderCard(
-                                    items = activeAccounts,
-                                    itemKey = { it.id },
-                                    onReorder = { ordered ->
-                                        scope.launch { masterRepo.reorderAccounts(ordered.map { it.id }) }
-                                    },
-                                ) { acc, _ ->
-                                    BasicComponent(
-                                        title = acc.name,
-                                        summary = accountTypeLabel(acc.type, groups),
-                                        startAction = {
-                                            ColoredSymbolBadge(
-                                                icon = if (acc.type == 2) iconBankCard else iconWallet,
-                                                color = SettingsAccents.Blue,
-                                                sizeDp = 30,
-                                                iconSizeDp = 16,
-                                                cornerDp = 8,
+                    item(key = "sort_accounts_grouped") {
+                        MiuixExpandableContent(expanded = settings.accountSortMode == 0 && (groupedVisible.isNotEmpty() || hiddenAccounts.isNotEmpty())) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                groupedVisible.forEach { (group, groupAccounts) ->
+                                    if (groupAccounts.isNotEmpty()) {
+                                        CardSection("${group.name} · ${tr("master.drag_hint")}") {
+                                            DragReorderCard(
+                                                items = groupAccounts,
+                                                itemKey = { it.id },
+                                                onReorder = { ordered ->
+                                                    scope.launch { masterRepo.reorderAccounts(ordered.map { it.id }) }
+                                                },
+                                            ) { acc, _ ->
+                                                BasicComponent(
+                                                    title = acc.name,
+                                                    startAction = {
+                                                        ColoredSymbolBadge(
+                                                            icon = if (acc.type == 2) iconBankCard else iconWallet,
+                                                            color = if (acc.type == 2) SettingsAccents.Orange else SettingsAccents.Blue,
+                                                            sizeDp = 30,
+                                                            iconSizeDp = 16,
+                                                            cornerDp = 8,
+                                                        )
+                                                    },
+                                                    endActions = {
+                                                        Icon(iconDragHandle, null, tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (hiddenAccounts.isNotEmpty()) {
+                                    CardSection("${tr("accounts.hidden_group")} · ${tr("master.drag_hint")}") {
+                                        DragReorderCard(
+                                            items = hiddenAccounts,
+                                            itemKey = { it.id },
+                                            onReorder = { ordered ->
+                                                scope.launch { masterRepo.reorderAccounts(ordered.map { it.id }) }
+                                            },
+                                        ) { acc, _ ->
+                                            BasicComponent(
+                                                title = acc.name,
+                                                summary = accountTypeLabel(acc.type, groups),
+                                                startAction = {
+                                                    ColoredSymbolBadge(
+                                                        icon = if (acc.type == 2) iconBankCard else iconWallet,
+                                                        color = SettingsAccents.Gray,
+                                                        sizeDp = 30,
+                                                        iconSizeDp = 16,
+                                                        cornerDp = 8,
+                                                    )
+                                                },
+                                                endActions = {
+                                                    Icon(iconDragHandle, null, tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
+                                                },
                                             )
-                                        },
-                                        endActions = {
-                                            Icon(iconDragHandle, null, tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
-                                        },
-                                    )
+                                        }
+                                    }
                                 }
                             }
                         }

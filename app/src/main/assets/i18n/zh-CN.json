@@ -440,6 +440,8 @@
   "account.sort.credit_auto": "信用卡自动排序",
   "account.sort.accounts_section": "账户顺序（长按拖动排序）",
   "account.sort.groups_section": "分组顺序（长按拖动排序）",
+  "account.sort.group_count": "%1$d 个账户",
+  "accounts.hidden_group": "隐藏账户",
   "book.manage.title": "账本管理",
   "book.manage.new": "新建账本",
   "book.manage.edit": "编辑账本",
