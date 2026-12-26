@@ -19,6 +19,7 @@ import com.kelsuita.starroad.data.Appearance
 internal fun RootBackCoordinator(
     activity: ComponentActivity?,
     appearance: Appearance,
+    excludeFromRecents: Boolean = false,
     backStackSize: Int,
     backDialogsOpen: Boolean,
     visibleTab: Int,
@@ -32,16 +33,23 @@ internal fun RootBackCoordinator(
     val interceptActive = interceptor?.isActive == true
 
     fun handleRootBack() {
-        if (pagerState.settledPage != 0 || pagerState.targetPage != 0) onReturnHome()
-        else activity?.finish()
+        if (pagerState.settledPage != 0 || pagerState.targetPage != 0) {
+            onReturnHome()
+        } else if (excludeFromRecents && activity is MainActivity) {
+            activity.exitToBackgroundByBack()
+        } else {
+            activity?.finish()
+        }
     }
 
     val systemPredictiveBack = PredictiveBack.isAvailable
     if (systemPredictiveBack || appearance.predictiveBackEnabled) {
         NavigationBackHandler(
             state = pagerBackState,
-            isBackEnabled = interceptActive || (rootBackEnabled && visibleTab != 0),
-            onBackCompleted = { if (interceptor?.intercept() != true) onReturnHome() },
+            isBackEnabled = interceptActive || (rootBackEnabled && (visibleTab != 0 || excludeFromRecents)),
+            onBackCompleted = {
+                if (interceptor?.intercept() != true) handleRootBack()
+            },
         )
     } else {
         BackHandler(enabled = interceptActive || rootBackEnabled) {

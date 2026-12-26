@@ -1594,6 +1594,7 @@ internal fun StarroadApp(
         RootBackCoordinator(
             activity = activity,
             appearance = appearance,
+            excludeFromRecents = extensionSettings.excludeFromRecents,
             backStackSize = backStack.size,
             backDialogsOpen = backDialogsOpen,
             visibleTab = selectedTab,

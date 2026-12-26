@@ -227,9 +227,6 @@ class MainActivity : ComponentActivity() {
                     setRecentsScreenshotEnabled(!blockCapture)
                 }
             }
-            LaunchedEffect(extensionSettings.excludeFromRecents) {
-                applyExcludeFromRecents(extensionSettings.excludeFromRecents)
-            }
 
             val baseDensity = LocalDensity.current
             val scaledDensity = remember(baseDensity, appearance.uiScale) {
@@ -419,7 +416,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         val prefs = (application as StarroadApplication).preferences
-        applyExcludeFromRecents(prefs.extensionSettings().excludeFromRecents)
         if (!isChangingConfigurations) {
             val now = System.currentTimeMillis()
             pausedAt = now
@@ -436,7 +432,9 @@ class MainActivity : ComponentActivity() {
         val app = application as StarroadApplication
         val prefs = app.preferences
         refreshAppLock()
-        applyExcludeFromRecents(prefs.extensionSettings().excludeFromRecents)
+        // Matches Xiaoxing MainActivity: always restore visibility in recents on resume;
+        // excludeFromRecents only takes effect when exiting via Back gesture/button.
+        applyExcludeFromRecents(false)
         AppUpdates.checkOnOpen(this, BuildConfig.VERSION_NAME)
         ReminderScheduler.sync(this, prefs.reminderSettings())
         WebDavBackupScheduler.ensure(this, prefs)
@@ -492,6 +490,14 @@ class MainActivity : ComponentActivity() {
                 appLocked = true
             }
             pausedAt = 0L
+        }
+    }
+
+    internal fun exitToBackgroundByBack() {
+        val exclude = (application as StarroadApplication).preferences.extensionSettings().excludeFromRecents
+        applyExcludeFromRecents(exclude)
+        if (!moveTaskToBack(true)) {
+            finish()
         }
     }
 
