@@ -24,10 +24,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.kelsuita.starroad.data.DataDisplayConfig
 import com.kelsuita.starroad.data.db.AccountEntity
 import com.kelsuita.starroad.data.db.BookEntity
 import com.kelsuita.starroad.data.db.CurrencyEntity
 import com.kelsuita.starroad.data.db.DetailEntity
+import com.kelsuita.starroad.data.db.MemberEntity
 import com.kelsuita.starroad.data.repo.MasterDataRepository
 import com.kelsuita.starroad.data.tr
 import com.kelsuita.starroad.domain.Money
@@ -53,7 +55,10 @@ internal fun RecycleBinPage(
     deletedDetails: List<DetailEntity>,
     deletedAccounts: List<AccountEntity>,
     deletedBooks: List<BookEntity>,
+    accounts: List<AccountEntity> = emptyList(),
+    members: List<MemberEntity> = emptyList(),
     currencies: Map<Int, CurrencyEntity>,
+    dataDisplay: DataDisplayConfig = DataDisplayConfig(),
     masterRepo: MasterDataRepository,
     onBack: () -> Unit,
     onShowNotice: (String) -> Unit,
@@ -65,7 +70,10 @@ internal fun RecycleBinPage(
     val scrollController = rememberLazyScrollController()
     var tab by remember { mutableIntStateOf(0) } // 0 details, 1 accounts, 2 books
     var pendingDelete by remember { mutableStateOf<Pair<Int, Long>?>(null) }
-    val fmt = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
+    val accountNames = remember(accounts, deletedAccounts) {
+        (accounts + deletedAccounts).associate { it.id to it.name }
+    }
+    val memberNames = remember(members) { members.associate { it.id to it.name } }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -151,25 +159,47 @@ internal fun RecycleBinPage(
                         when (tab) {
                             0 -> items(deletedDetails.size, key = { "detail_${deletedDetails[it].id}" }) { idx ->
                                 val d = deletedDetails[idx]
-                                val title = d.smallTypeName ?: d.bigTypeName ?: tr("detail.type.expense")
                                 val code = currencies[d.currencyId]?.code ?: "CNY"
-                                val summary = listOfNotNull(
-                                    d.remark?.takeIf { it.isNotBlank() },
-                                    Money.format(abs(d.amountCents), code),
-                                    if (d.timeMs > 0L) fmt.format(Date(d.timeMs)) else null,
-                                ).joinToString(" · ")
                                 Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                                    RecycleRow(
-                                        title = title,
-                                        summary = summary,
-                                        onRestore = {
+                                    DetailListRow(
+                                        detail = d,
+                                        accountName = accountNames[d.accountId],
+                                        account2Name = accountNames[d.account2Id],
+                                        memberNames = memberNames,
+                                        currencyCode = code,
+                                        amountsHidden = false,
+                                        dataDisplay = dataDisplay,
+                                        showDateInRow = true,
+                                        onClick = {
                                             scope.launch {
                                                 masterRepo.restoreDetail(d.id)
                                                 onShowNotice(tr("recycle.restored"))
                                             }
                                         },
-                                        onDelete = { pendingDelete = 0 to d.id },
                                     )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 16.dp, end = 12.dp, bottom = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                    ) {
+                                        TextButton(
+                                            text = tr("recycle.restore"),
+                                            onClick = {
+                                                scope.launch {
+                                                    masterRepo.restoreDetail(d.id)
+                                                    onShowNotice(tr("recycle.restored"))
+                                                }
+                                            },
+                                        )
+                                        TextButton(
+                                            text = tr("common.delete"),
+                                            onClick = { pendingDelete = 0 to d.id },
+                                            colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColors(
+                                                textColor = MiuixTheme.colorScheme.error,
+                                            ),
+                                        )
+                                    }
                                 }
                             }
                             1 -> items(deletedAccounts.size, key = { "account_${deletedAccounts[it].id}" }) { idx ->

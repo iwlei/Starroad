@@ -35,11 +35,13 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kelsuita.starroad.data.DataDisplayConfig
 import com.kelsuita.starroad.data.db.AccountEntity
 import com.kelsuita.starroad.data.db.AccountGroupEntity
 import com.kelsuita.starroad.data.db.BookEntity
 import com.kelsuita.starroad.data.db.CurrencyEntity
 import com.kelsuita.starroad.data.db.DetailEntity
+import com.kelsuita.starroad.data.db.MemberEntity
 import com.kelsuita.starroad.data.repo.DetailRepository
 import com.kelsuita.starroad.data.tr
 import com.kelsuita.starroad.domain.Money
@@ -75,9 +77,12 @@ internal fun ReceivablePayablePage(
     details: List<DetailEntity>,
     accounts: List<AccountEntity>,
     accountGroups: List<AccountGroupEntity>,
+    members: List<MemberEntity> = emptyList(),
     balances: Map<Long, Long>,
     currencies: Map<Int, CurrencyEntity>,
     amountsHidden: Boolean,
+    dataDisplay: DataDisplayConfig = DataDisplayConfig(),
+    validLinkIds: Set<Long> = emptySet(),
     onToggleAmountsHidden: () -> Unit,
     detailRepository: DetailRepository,
     onBack: () -> Unit,
@@ -104,6 +109,7 @@ internal fun ReceivablePayablePage(
 
     val baseCode = currencies[currentBook?.currencyId ?: 0]?.code ?: "CNY"
     val accountNames = remember(accounts) { accounts.associate { it.id to it.name } }
+    val memberNames = remember(members) { members.associate { it.id to it.name } }
     val zone = remember { java.time.ZoneId.systemDefault() }
     val dayFmt = remember { SimpleDateFormat("MM-dd", Locale.getDefault()) }
 
@@ -325,37 +331,25 @@ internal fun ReceivablePayablePage(
                                     },
                                 )
                                 MiuixExpandableContent(expanded = isExpanded) {
-                                    items.forEachIndexed { idx, item ->
+                                    items.forEach { item ->
                                         val checked = item.id in selectedIds
-                                        val sub = buildList {
-                                            add(dayFmt.format(Date(item.timeMs)))
-                                            accountNames[item.accountId]?.let { add(it) }
-                                            if (!item.remark.isNullOrBlank()) add(item.remark)
-                                        }.joinToString(" · ")
-                                        BasicComponent(
-                                            title = item.smallTypeName ?: item.bigTypeName ?: tr(if (selectedTab == 0) "pre.tab_receivable" else "pre.tab_payable"),
-                                            summary = sub,
-                                            startAction = {
-                                                Checkbox(
-                                                    state = ToggleableState(checked),
-                                                    onClick = {
-                                                        selectedIds = if (checked) selectedIds - item.id else selectedIds + item.id
-                                                    },
-                                                )
-                                            },
-                                            endActions = {
-                                                Text(
-                                                    Money.format(item.amountCents, baseCode, hidden = amountsHidden),
-                                                    style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
-                                                    color = if (selectedTab == 0) incomeColor() else expenseColor(),
-                                                )
-                                                IconButton(onClick = { onEditDetail(item.id) }) {
-                                                    Icon(iconEdit, tr("common.edit"), modifier = Modifier.size(18.dp))
-                                                }
-                                            },
+                                        val itemCode = currencies[item.currencyId]?.code ?: baseCode
+                                        DetailListRow(
+                                            detail = item,
+                                            accountName = accountNames[item.accountId],
+                                            account2Name = accountNames[item.account2Id],
+                                            memberNames = memberNames,
+                                            currencyCode = itemCode,
+                                            amountsHidden = amountsHidden,
+                                            dataDisplay = dataDisplay,
+                                            isLinked = item.linkId > 0L && item.linkId in validLinkIds,
+                                            showDateInRow = true,
+                                            selectionMode = true,
+                                            selected = checked,
                                             onClick = {
                                                 selectedIds = if (checked) selectedIds - item.id else selectedIds + item.id
                                             },
+                                            onLongClick = { onEditDetail(item.id) },
                                         )
                                     }
                                 }

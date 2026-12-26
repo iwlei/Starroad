@@ -35,12 +35,14 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kelsuita.starroad.data.DataDisplayConfig
 import com.kelsuita.starroad.data.db.AccountEntity
 import com.kelsuita.starroad.data.db.AccountGroupEntity
 import com.kelsuita.starroad.data.db.BookEntity
 import com.kelsuita.starroad.data.db.CategorySmallEntity
 import com.kelsuita.starroad.data.db.CurrencyEntity
 import com.kelsuita.starroad.data.db.DetailEntity
+import com.kelsuita.starroad.data.db.MemberEntity
 import com.kelsuita.starroad.data.db.ShopEntity
 import com.kelsuita.starroad.data.db.TagEntity
 import com.kelsuita.starroad.data.repo.DetailRepository
@@ -83,9 +85,12 @@ internal fun ReimbursementPage(
     smallCategories: List<CategorySmallEntity> = emptyList(),
     tags: List<TagEntity> = emptyList(),
     shops: List<ShopEntity> = emptyList(),
+    members: List<MemberEntity> = emptyList(),
     balances: Map<Long, Long>,
     currencies: Map<Int, CurrencyEntity>,
     amountsHidden: Boolean,
+    dataDisplay: DataDisplayConfig = DataDisplayConfig(),
+    validLinkIds: Set<Long> = emptySet(),
     onToggleAmountsHidden: () -> Unit,
     detailRepository: DetailRepository,
     onBack: () -> Unit,
@@ -125,6 +130,7 @@ internal fun ReimbursementPage(
     val baseCurrencyId = activeBook?.currencyId ?: 0
     val baseCode = currencies[baseCurrencyId]?.code ?: "CNY"
     val accountNames = remember(accounts) { accounts.associate { it.id to it.name } }
+    val memberNames = remember(members) { members.associate { it.id to it.name } }
     val zone = remember { java.time.ZoneId.systemDefault() }
     val dayFmt = remember { SimpleDateFormat("MM-dd", Locale.getDefault()) }
     val fullDateFmt = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
@@ -409,90 +415,20 @@ internal fun ReimbursementPage(
                                 )
                                 MiuixExpandableContent(expanded = isExpanded) {
                                     items.forEach { item ->
-                                        val remain = ReimbursementEngine.remainingCents(item)
-                                        val completedAmt = ReimbursementEngine.completedCents(item)
-                                        val isForeign = item.currencyId != baseCurrencyId
-                                        val itemCode = currencies[item.currencyId]?.code ?: baseCode
-                                        val displayAmt = when {
-                                            selectedTab == 0 && isForeign -> ReimbursementEngine.remainingCurrencyCents(item)
-                                            selectedTab == 0 -> remain
-                                            isForeign -> ReimbursementEngine.completedCurrencyCents(item)
-                                            else -> completedAmt
-                                        }
                                         val checked = item.id in selectedIds
-                                        val linkedCount = if (selectedTab == 1 || item.bxAmountCents > 0L) {
-                                            linkedCountByOriginId[item.id] ?: 0
-                                        } else {
-                                            0
-                                        }
-                                        val sub = buildList {
-                                            add(dayFmt.format(Date(item.timeMs)))
-                                            accountNames[item.accountId]?.let { add(it) }
-                                            if (!item.remark.isNullOrBlank()) add(item.remark)
-                                            if (selectedTab == 0 && item.bxAmountCents > 0L) {
-                                                add(tr("reimburse.already_paid", Money.format(item.bxAmountCents, baseCode)))
-                                            }
-                                            if (selectedTab == 1 && linkedCount > 0) {
-                                                add(tr("reimburse.linked_count", linkedCount))
-                                            }
-                                        }.joinToString(" · ")
-                                        val catIcon = CategoryIcons.resolve(null, item.smallTypeName, item.bigTypeName, item.detailType)
-                                        BasicComponent(
-                                            title = item.smallTypeName ?: item.bigTypeName ?: tr("detail.type.expense"),
-                                            summary = sub,
-                                            startAction = {
-                                                if (selectedTab == 0) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    ) {
-                                                        Checkbox(
-                                                            state = ToggleableState(checked),
-                                                            onClick = {
-                                                                selectedIds = if (checked) selectedIds - item.id else selectedIds + item.id
-                                                            },
-                                                        )
-                                                        ColoredSymbolBadge(
-                                                            icon = catIcon,
-                                                            color = SettingsAccents.Orange,
-                                                            sizeDp = 30,
-                                                            iconSizeDp = 16,
-                                                            cornerDp = 8,
-                                                        )
-                                                    }
-                                                } else {
-                                                    ColoredSymbolBadge(
-                                                        icon = catIcon,
-                                                        color = SettingsAccents.Green,
-                                                        sizeDp = 30,
-                                                        iconSizeDp = 16,
-                                                        cornerDp = 8,
-                                                    )
-                                                }
-                                            },
-                                            endActions = {
-                                                Column(horizontalAlignment = Alignment.End) {
-                                                    Text(
-                                                        Money.format(
-                                                            displayAmt,
-                                                            if (isForeign) itemCode else baseCode,
-                                                            hidden = amountsHidden,
-                                                        ),
-                                                        style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
-                                                        color = if (selectedTab == 0) SettingsAccents.Orange else incomeColor(),
-                                                    )
-                                                    if (isForeign && !amountsHidden) {
-                                                        Text(
-                                                            Money.format(if (selectedTab == 0) remain else completedAmt, baseCode),
-                                                            style = MiuixTheme.textStyles.footnote2,
-                                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                                        )
-                                                    }
-                                                }
-                                                IconButton(onClick = { onEditDetail(item.id) }) {
-                                                    Icon(iconEdit, tr("common.edit"), modifier = Modifier.size(18.dp))
-                                                }
-                                            },
+                                        val itemCode = currencies[item.currencyId]?.code ?: baseCode
+                                        DetailListRow(
+                                            detail = item,
+                                            accountName = accountNames[item.accountId],
+                                            account2Name = accountNames[item.account2Id],
+                                            memberNames = memberNames,
+                                            currencyCode = itemCode,
+                                            amountsHidden = amountsHidden,
+                                            dataDisplay = dataDisplay,
+                                            isLinked = item.linkId > 0L && item.linkId in validLinkIds,
+                                            showDateInRow = true,
+                                            selectionMode = selectedTab == 0,
+                                            selected = checked,
                                             onClick = {
                                                 if (selectedTab == 0) {
                                                     selectedIds = if (checked) selectedIds - item.id else selectedIds + item.id
@@ -500,6 +436,7 @@ internal fun ReimbursementPage(
                                                     inspectedExpense = item
                                                 }
                                             },
+                                            onLongClick = { onEditDetail(item.id) },
                                         )
                                     }
                                 }
