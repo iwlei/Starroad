@@ -615,12 +615,17 @@ internal fun CustomHomeSettingsPage(
                                 modifier = Modifier.preferenceFlashTarget("custom_home.cover"),
                                 onClick = { coverPicker.launch("image/*") },
                             )
-                            if (hasCover) {
+                            AnimatedVisibility(
+                                visible = hasCover,
+                                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                            ) {
                                 ArrowPreference(
                                     title = tr("book.manage.cover_clear"),
                                     onClick = {
                                         scope.launch {
-                                            masterRepo.setBookCoverPath(currentBook.id, null)
+                                            val book = currentBook ?: return@launch
+                                            masterRepo.setBookCoverPath(book.id, null)
                                             onShowNotice(tr("common.saved"))
                                         }
                                     },
@@ -685,16 +690,15 @@ internal fun CustomHomeSettingsPage(
                                 onCheckedChange = { updateHome { copy(showBudgetCard = it) } },
                             )
                             SwitchPreference(
-                                title = tr("custom_home.hide_budget_more"),
-                                checked = home.hideBudgetMore,
-                                onCheckedChange = { updateHome { copy(hideBudgetMore = it) } },
-                            )
-                            SwitchPreference(
                                 title = tr("custom_home.show_quick_entry"),
                                 checked = home.showQuickEntry,
                                 onCheckedChange = { updateHome { copy(showQuickEntry = it) } },
                             )
-                            if (home.showQuickEntry) {
+                            AnimatedVisibility(
+                                visible = home.showQuickEntry,
+                                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                            ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -711,6 +715,13 @@ internal fun CustomHomeSettingsPage(
                                             HomeQuickEntryIds.REIMBURSE -> tr("home.quick.reimburse")
                                             HomeQuickEntryIds.PRE -> tr("home.quick.pre")
                                             HomeQuickEntryIds.SEARCH -> tr("home.quick.search")
+                                            HomeQuickEntryIds.CALENDAR -> tr("home.quick.calendar")
+                                            HomeQuickEntryIds.DETAIL_LIST -> tr("home.quick.detail_list")
+                                            HomeQuickEntryIds.ACCOUNT_CHART -> tr("home.quick.account_chart")
+                                            HomeQuickEntryIds.BACKUP -> tr("home.quick.backup")
+                                            HomeQuickEntryIds.ADD_DETAIL -> tr("home.quick.add_detail")
+                                            HomeQuickEntryIds.RECYCLE -> tr("home.quick.recycle")
+                                            HomeQuickEntryIds.SETTINGS -> tr("home.quick.settings")
                                             else -> tr("home.quick.calendar")
                                         }
                                         Box(
