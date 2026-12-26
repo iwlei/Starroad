@@ -507,7 +507,7 @@ internal fun buildSettingsSearchIndex(
             key = "acct.fab_long_press",
             title = tr("acct_set.fab_long_press"),
             subtitle = acctTitle,
-            keywords = listOf("长按", "加号", "fab", "语音", "模板"),
+            keywords = listOf("长按", "加号", "fab", "模板"),
             route = StarroadRoute.AccountingSettings,
             flashKey = "acct.fab_long_press",
         ),
@@ -587,16 +587,6 @@ internal fun buildSettingsSearchIndex(
             subtitle = acctTitle,
             keywords = listOf("关联", "分组", "自动分组"),
             route = StarroadRoute.LinkSettings,
-        ),
-    )
-    add(
-        SettingsSearchEntry(
-            key = "acct.voice_remark",
-            title = tr("acct_set.voice_remark"),
-            subtitle = acctTitle,
-            keywords = listOf("语音", "备注", "默认备注"),
-            route = StarroadRoute.AccountingSettings,
-            flashKey = "acct.voice_remark",
         ),
     )
 
@@ -1211,15 +1201,23 @@ internal fun SettingsDetailContent(
             onShowNotice = deps.onShowNotice,
         )
 
-        StarroadRoute.RecycleBin -> RecycleBinPage(
-            deletedDetails = deps.deletedDetails,
-            deletedAccounts = deps.deletedAccounts,
-            deletedBooks = deps.deletedBooks,
-            currencies = deps.currencies,
-            masterRepo = deps.masterDataRepository,
-            onBack = onBack,
-            onShowNotice = deps.onShowNotice,
-        )
+        StarroadRoute.RecycleBin -> {
+            val activeAccounts by remember(deps.database) {
+                deps.database.accountDao().observeActiveAccounts()
+            }.collectAsState(initial = emptyList())
+            RecycleBinPage(
+                deletedDetails = deps.deletedDetails,
+                deletedAccounts = deps.deletedAccounts,
+                deletedBooks = deps.deletedBooks,
+                accounts = activeAccounts,
+                members = deps.members,
+                currencies = deps.currencies,
+                dataDisplay = deps.displaySettings.dataDisplay,
+                masterRepo = deps.masterDataRepository,
+                onBack = onBack,
+                onShowNotice = deps.onShowNotice,
+            )
+        }
 
         StarroadRoute.About -> AboutPage(
             versionName = BuildConfig.VERSION_NAME,

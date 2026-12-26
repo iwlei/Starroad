@@ -154,7 +154,6 @@ internal fun HomePage(
     onEditDetail: (Long) -> Unit,
     onOpenLink: (Long, Long?) -> Unit = { _, _ -> },
     onAddClick: () -> Unit,
-    onVoiceQuickHint: () -> Unit = {},
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -299,10 +298,6 @@ internal fun HomePage(
     val onFabLongClick = {
         when (fabLongPressAction) {
             1 -> showTemplatePicker = true
-            0 -> {
-                onVoiceQuickHint()
-                onAddClick()
-            }
             else -> showFabLongPressChooser = true
         }
     }
@@ -764,16 +759,6 @@ internal fun HomePage(
                     showFabLongPressChooser = false
                     onUpdateFabLongPressAction(1)
                     showTemplatePicker = true
-                },
-            )
-            BasicComponent(
-                title = tr("home.fab_long_press.voice"),
-                summary = tr("home.fab_long_press.voice_summary"),
-                onClick = {
-                    showFabLongPressChooser = false
-                    onUpdateFabLongPressAction(0)
-                    onVoiceQuickHint()
-                    onAddClick()
                 },
             )
         }

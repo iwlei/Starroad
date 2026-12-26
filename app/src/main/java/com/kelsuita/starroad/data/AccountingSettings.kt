@@ -65,9 +65,8 @@ object RestartResetKeys {
  */
 @Serializable
 data class AccountingSettings(
-    val fabLongPressAction: Int = -1, // -1 unset, 0 voice, 1 template
+    val fabLongPressAction: Int = -1, // -1 unset, 1 template
     val fabPosition: Int = 0, // 0 right, 1 center, 2 left
-    val voiceAsDefaultRemark: Boolean = true,
     val reimburseShowOnAccount: Boolean = true,
     val reimburseIncludeInNetAssets: Boolean = true,
     val linkAutoGroup: Boolean = true,

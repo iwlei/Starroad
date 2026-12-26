@@ -47,7 +47,6 @@ class MasterDataRulesTest {
         val defaults = AccountingSettings()
         assertEquals(-1, defaults.fabLongPressAction)
         assertEquals(0, defaults.fabPosition)
-        assertTrue(defaults.voiceAsDefaultRemark)
         assertTrue(defaults.reimburseShowOnAccount)
         assertTrue(defaults.reimburseIncludeInNetAssets)
         assertEquals(12, defaults.commonCategoryCount)

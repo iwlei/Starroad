@@ -73,7 +73,6 @@ internal fun AccountingSettingsPage(
 
     val longPressItems = listOf(
         tr("acct_set.fab_long_press_unset"),
-        tr("acct_set.fab_long_press_voice"),
         tr("acct_set.fab_long_press_template"),
     )
     val fabPosItems = listOf(
@@ -120,8 +119,8 @@ internal fun AccountingSettingsPage(
                             title = tr("acct_set.fab_long_press"),
                             modifier = Modifier.preferenceFlashTarget("acct.fab_long_press"),
                             items = longPressItems,
-                            selectedIndex = (settings.fabLongPressAction + 1).coerceIn(0, 2),
-                            onSelectedIndexChange = { onUpdate(settings.copy(fabLongPressAction = it - 1)) },
+                            selectedIndex = if (settings.fabLongPressAction == 1) 1 else 0,
+                            onSelectedIndexChange = { onUpdate(settings.copy(fabLongPressAction = if (it == 1) 1 else -1)) },
                         )
                         AppDropdownPreference(
                             title = tr("acct_set.fab_position"),
@@ -150,17 +149,6 @@ internal fun AccountingSettingsPage(
                                 onClick = onOpenLink,
                             )
                             ArrowPreference(title = tr("acct_set.currency_manage"), onClick = onOpenCurrencies)
-                        }
-                    }
-
-                    CardSection(tr("acct_set.section_voice")) {
-                        Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                            SwitchPreference(
-                                title = tr("acct_set.voice_remark"),
-                                modifier = Modifier.preferenceFlashTarget("acct.voice_remark"),
-                                checked = settings.voiceAsDefaultRemark,
-                                onCheckedChange = { onUpdate(settings.copy(voiceAsDefaultRemark = it)) },
-                            )
                         }
                     }
                 }
