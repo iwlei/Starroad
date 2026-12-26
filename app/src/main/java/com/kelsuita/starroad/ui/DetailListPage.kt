@@ -81,6 +81,7 @@ import com.kelsuita.starroad.domain.Money
 import com.kelsuita.starroad.domain.PeriodRange
 import java.io.File
 import java.text.SimpleDateFormat
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -509,11 +510,23 @@ internal fun DetailListPage(
                         }
                     } else if (viewMode == 0) {
                         // Monthly view: collapsible day cards matching yearly expandable group style
+                        val todayDate = LocalDate.now(zone)
+                        val yesterdayDate = todayDate.minusDays(1)
+                        val dayHeaderFmt = DateTimeFormatter.ofPattern("MM-dd EEEE", Locale.CHINA)
                         items(dayGroups.size, key = { "day_${dayGroups[it].date}" }) { idx ->
                             val group = dayGroups[idx]
                             val dayKey = "day_${group.date}"
                             val expanded = expandedGroups[dayKey] ?: true
-                            val dayTitle = group.date.format(DateTimeFormatter.ofPattern("MM-dd EEEE", Locale.CHINA))
+                            val formattedDate = group.date.format(dayHeaderFmt)
+                            val dayTitle = if (dataDisplay.shortDate) {
+                                when (group.date) {
+                                    todayDate -> "${tr("common.today")} · $formattedDate"
+                                    yesterdayDate -> "${tr("common.yesterday")} · $formattedDate"
+                                    else -> formattedDate
+                                }
+                            } else {
+                                formattedDate
+                            }
                             Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
                                 BasicComponent(
                                     modifier = Modifier.semantics {
@@ -990,10 +1003,29 @@ internal fun DetailListRow(
     onLongClick: (() -> Unit)? = null,
 ) {
     val style = dataDisplay.detailStyle
-    val timeFmt = remember(showDateInRow) {
-        SimpleDateFormat(if (showDateInRow) "MM-dd HH:mm" else "HH:mm", Locale.getDefault())
-    }
+    val timeOnlyFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val dateTimeFmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
     val borrowFmt = remember { SimpleDateFormat("MM-dd", Locale.getDefault()) }
+    val todayLabel = tr("common.today")
+    val yesterdayLabel = tr("common.yesterday")
+    val rowTimeText = remember(detail.timeMs, showDateInRow, dataDisplay.shortDate, todayLabel, yesterdayLabel) {
+        if (detail.timeMs <= 0L) {
+            ""
+        } else if (!showDateInRow) {
+            timeOnlyFmt.format(Date(detail.timeMs))
+        } else if (dataDisplay.shortDate) {
+            val z = ZoneId.systemDefault()
+            val dDate = Instant.ofEpochMilli(detail.timeMs).atZone(z).toLocalDate()
+            val today = LocalDate.now(z)
+            when (dDate) {
+                today -> "$todayLabel ${timeOnlyFmt.format(Date(detail.timeMs))}"
+                today.minusDays(1) -> "$yesterdayLabel ${timeOnlyFmt.format(Date(detail.timeMs))}"
+                else -> dateTimeFmt.format(Date(detail.timeMs))
+            }
+        } else {
+            dateTimeFmt.format(Date(detail.timeMs))
+        }
+    }
     val isExpense = detail.detailType == 0
     val isIncome = detail.detailType == 1
     // Mirrors Xiaoxing TypeIconUtil.i() & DetailEntity.q():
@@ -1032,7 +1064,7 @@ internal fun DetailListRow(
 
     // Line 2 left: time · member · shop [· inline remark when !remarkSingleLine] (Xiaoxing tv_date)
     val leftMeta = buildList {
-        if (dataDisplay.showRecordTime && detail.timeMs > 0L) add(timeFmt.format(Date(detail.timeMs)))
+        if (dataDisplay.showRecordTime && rowTimeText.isNotEmpty()) add(rowTimeText)
         if (resolvedMembers.isNotEmpty()) add(resolvedMembers.joinToString("、"))
         if (style.showShop && !detail.shopName.isNullOrBlank()) add(detail.shopName)
         if (!style.remarkSingleLine && remarkText != null) add(remarkText)

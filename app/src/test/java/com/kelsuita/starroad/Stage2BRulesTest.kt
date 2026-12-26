@@ -187,7 +187,7 @@ class Stage2BRulesTest {
     fun displaySettingsBackwardCompatibleWithoutChartField() {
         val oldJson = """{"home":{},"dataDisplay":{},"features":{}}"""
         val decoded = Json { ignoreUnknownKeys = true }.decodeFromString<DisplaySettings>(oldJson)
-        assertTrue(decoded.chart.showSummary)
+        assertTrue(!decoded.chart.showSummary)
         assertTrue(decoded.chart.showTagNone)
         assertTrue(decoded.chart.showShopNone)
         assertEquals(ChartCardIds.defaultOrder, decoded.chart.cardOrder)

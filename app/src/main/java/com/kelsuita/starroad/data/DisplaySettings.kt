@@ -89,7 +89,7 @@ data class DataDisplayConfig(
     val detailStyle: DetailListStyleConfig = DetailListStyleConfig(),
     val hideSystemDetails: Boolean = true,
     val showRecordTime: Boolean = true,
-    val shortDate: Boolean = false,
+    val shortDate: Boolean = true,
     val calendarWeekStart: Int = 1, // 1=Mon .. 7=Sun
     val navOrderPreset: Int = 0, // 0: home-accounts-chart, 1: home-chart-accounts, 2: accounts-home-chart
 )
@@ -103,7 +103,7 @@ data class FeatureSwitches(
     val multiBook: Boolean = true,
     val multiCurrency: Boolean = true,
     val expenseDiscount: Boolean = true,
-    val incomeBigCategory: Boolean = true,
+    val incomeBigCategory: Boolean = false,
 )
 
 object ChartCardIds {
@@ -117,7 +117,7 @@ object ChartCardIds {
 
 @Serializable
 data class ChartHomeConfig(
-    val showSummary: Boolean = true,
+    val showSummary: Boolean = false,
     val showTagNone: Boolean = true,
     val showShopNone: Boolean = true,
     val cardOrder: List<String> = ChartCardIds.defaultOrder,
