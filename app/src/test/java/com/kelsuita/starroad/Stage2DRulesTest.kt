@@ -133,8 +133,12 @@ class Stage2DRulesTest {
         )
         assertEquals(fullIndex.size, fullIndex.map { it.key }.toSet().size)
         for (entry in fullIndex) {
-            assertTrue("Route must be in settings hierarchy: ${entry.route}", isSettingsDetailRoute(entry.route))
+            assertTrue(
+                "Route must be in settings hierarchy or BudgetList: ${entry.route}",
+                isSettingsDetailRoute(entry.route) || entry.route == StarroadRoute.BudgetList,
+            )
         }
+        assertTrue(fullIndex.any { it.route == StarroadRoute.BudgetList })
         assertTrue(fullIndex.any { it.route == StarroadRoute.DeveloperOptions })
         assertTrue(fullIndex.any { it.flashKey == "settings.liquid_bar_blur" })
 
@@ -155,6 +159,7 @@ class Stage2DRulesTest {
                 multiCurrency = false,
             ),
         )
+        assertFalse(restrictedIndex.any { it.route == StarroadRoute.BudgetList })
         assertFalse(restrictedIndex.any { it.route == StarroadRoute.TagManage })
         assertFalse(restrictedIndex.any { it.route == StarroadRoute.MemberManage })
         assertFalse(restrictedIndex.any { it.route == StarroadRoute.ShopManage })

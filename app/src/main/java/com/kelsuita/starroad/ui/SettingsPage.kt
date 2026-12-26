@@ -63,8 +63,10 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 internal fun LazyListScope.settingsDirectoryItems(
     currentBookName: String,
     developerMode: Boolean,
+    showBudgetFeature: Boolean = false,
     selectedRoot: StarroadRoute? = null,
     onSelectRoot: (StarroadRoute) -> Unit,
+    onOpenBudgetList: () -> Unit = {},
 ) {
     item(key = "card_book") {
         Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
@@ -75,6 +77,14 @@ internal fun LazyListScope.settingsDirectoryItems(
                 selected = selectedRoot == StarroadRoute.BookData,
                 onClick = { onSelectRoot(StarroadRoute.BookData) },
             )
+            if (showBudgetFeature) {
+                SettingsEntryRow(
+                    title = tr("more.budget"),
+                    icon = { SettingsEntryIcon(SettingsAccents.Blue, iconChart) },
+                    selected = false,
+                    onClick = onOpenBudgetList,
+                )
+            }
         }
     }
     item(key = "card_core") {
@@ -487,8 +497,10 @@ internal fun SettingsPage(
                         settingsDirectoryItems(
                             currentBookName = currentBookName,
                             developerMode = developerMode,
+                            showBudgetFeature = features.budget,
                             selectedRoot = null,
                             onSelectRoot = onOpenRoute,
+                            onOpenBudgetList = { onOpenRoute(StarroadRoute.BudgetList) },
                         )
                     }
                 }

@@ -68,6 +68,7 @@ internal fun TabletSettingsScreen(
     onSearchExpandedChange: (Boolean) -> Unit,
     deps: SettingsDetailDependencies,
     onExitSettings: () -> Unit,
+    onOpenBudgetList: () -> Unit = {},
     modifier: Modifier = Modifier,
     railInset: Dp = 0.dp,
     contentPaneWidth: Dp = 0.dp,
@@ -207,12 +208,14 @@ internal fun TabletSettingsScreen(
                                 settingsDirectoryItems(
                                     currentBookName = currentBookName,
                                     developerMode = developerMode,
+                                    showBudgetFeature = features.budget,
                                     selectedRoot = activeRoot,
                                     onSelectRoot = { root ->
                                         if (paneStack.size != 1 || paneStack.firstOrNull() != root) {
                                             replacePaneStack(listOf(root))
                                         }
                                     },
+                                    onOpenBudgetList = onOpenBudgetList,
                                 )
                             }
                         }
@@ -273,10 +276,15 @@ internal fun TabletSettingsScreen(
             blurActive = blurActive,
             wideLayout = true,
             onSelect = { entry ->
-                val chain = settingsRouteChain(entry.route)
-                replacePaneStack(chain)
-                onSearchExpandedChange(false)
-                entry.flashKey?.let(PreferenceFlash::trigger)
+                if (entry.route == StarroadRoute.BudgetList) {
+                    onSearchExpandedChange(false)
+                    onOpenBudgetList()
+                } else {
+                    val chain = settingsRouteChain(entry.route)
+                    replacePaneStack(chain)
+                    onSearchExpandedChange(false)
+                    entry.flashKey?.let(PreferenceFlash::trigger)
+                }
             },
         )
     }

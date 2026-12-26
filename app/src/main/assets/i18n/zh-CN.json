@@ -44,6 +44,8 @@
   "home.title": "首页",
   "home.recent_details": "最近明细",
   "home.more_details": "更多明细",
+  "home.more_budget": "更多预算",
+  "home.budget_empty": "暂无显示在首页的预算或目标",
   "home.add_record": "记一笔",
   "home.today_income_short": "收",
   "home.today_expense_short": "支",

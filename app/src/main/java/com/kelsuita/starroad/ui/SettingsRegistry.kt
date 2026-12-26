@@ -209,6 +209,17 @@ internal fun buildSettingsSearchIndex(
             route = StarroadRoute.BookData,
         ),
     )
+    if (features.budget) {
+        add(
+            SettingsSearchEntry(
+                key = "dir.budget_manage",
+                title = tr("more.budget"),
+                subtitle = rootTitle,
+                keywords = listOf("预算", "预算管理", "添加预算", "新建预算", "支出预算", "收入目标", "budget"),
+                route = StarroadRoute.BudgetList,
+            ),
+        )
+    }
     add(
         SettingsSearchEntry(
             key = "book.manage",

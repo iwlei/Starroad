@@ -53,6 +53,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -536,7 +537,7 @@ internal fun HomePage(
                                 }
                             }
 
-                            HomeModuleIds.BUDGET -> if (showBudgetFeature && homeConfig.showBudgetCard && homeBudgets.isNotEmpty()) {
+                            HomeModuleIds.BUDGET -> if (showBudgetFeature && homeConfig.showBudgetCard) {
                                 item(key = "home_budget_card") {
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         Row(
@@ -549,7 +550,7 @@ internal fun HomePage(
                                                 insideMargin = SectionTitlePadding,
                                             )
                                             Text(
-                                                text = tr("home.more_details"),
+                                                text = tr("home.more_budget"),
                                                 style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
                                                 color = MiuixTheme.colorScheme.primary,
                                                 modifier = Modifier
@@ -557,18 +558,43 @@ internal fun HomePage(
                                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                                             )
                                         }
-                                        Card(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            cornerRadius = AppCardRadius,
-                                            insideMargin = PaddingValues(0.dp),
-                                        ) {
-                                            homeBudgets.forEachIndexed { idx, bp ->
-                                                BudgetProgressRow(
-                                                    progress = bp,
-                                                    baseCode = baseCurrencyCode,
-                                                    amountsHidden = amountsHidden,
-                                                    onClick = onOpenBudgetList,
-                                                )
+                                        if (homeBudgets.isEmpty()) {
+                                            Card(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                cornerRadius = AppCardRadius,
+                                                insideMargin = PaddingValues(0.dp),
+                                                pressFeedbackType = PressFeedbackType.Sink,
+                                                showIndication = true,
+                                                onClick = onOpenBudgetList,
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 16.dp, vertical = 18.dp),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text(
+                                                        text = tr("home.budget_empty"),
+                                                        style = MiuixTheme.textStyles.body2,
+                                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                        textAlign = TextAlign.Center,
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            Card(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                cornerRadius = AppCardRadius,
+                                                insideMargin = PaddingValues(0.dp),
+                                            ) {
+                                                homeBudgets.forEachIndexed { idx, bp ->
+                                                    BudgetProgressRow(
+                                                        progress = bp,
+                                                        baseCode = baseCurrencyCode,
+                                                        amountsHidden = amountsHidden,
+                                                        onClick = onOpenBudgetList,
+                                                    )
+                                                }
                                             }
                                         }
                                     }

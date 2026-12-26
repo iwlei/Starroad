@@ -1476,6 +1476,7 @@ internal fun StarroadApp(
                                 onSearchExpandedChange = { settingsSearchExpanded = it },
                                 deps = settingsDeps,
                                 onExitSettings = { backStack.removeLastOrNull() },
+                                onOpenBudgetList = { pushRoute(StarroadRoute.BudgetList) },
                                 railInset = railInset,
                                 contentPaneWidth = contentPaneWidth,
                                 cutoutStart = cutoutStart,
