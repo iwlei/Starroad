@@ -106,7 +106,7 @@ import com.kelsuita.starroad.ui.UpdateAvailableDialog
 import com.kelsuita.starroad.ui.iconAccounts
 import com.kelsuita.starroad.ui.iconChart
 import com.kelsuita.starroad.ui.iconHome
-import com.kelsuita.starroad.ui.iconMore
+import com.kelsuita.starroad.ui.iconSettings
 import com.kelsuita.starroad.ui.isMiuixWideWindow
 import com.kelsuita.starroad.ui.isSettingsDetailRoute
 import com.kelsuita.starroad.ui.lockBarGestures
@@ -524,7 +524,7 @@ internal fun StarroadApp(
             tr("nav.home") to iconHome,
             tr("nav.accounts") to iconAccounts,
             tr("nav.chart") to iconChart,
-            tr("nav.more") to iconMore,
+            tr("settings.title") to iconSettings,
         )
         tabOrder.map { navMeta[it] }
     }
