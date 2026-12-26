@@ -46,7 +46,7 @@ object AutoTrackConfig {
     fun isRepeatShowEditEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_REPEAT_SHOW_EDIT, false)
     fun setRepeatShowEditEnabled(ctx: Context, v: Boolean) = prefs(ctx).edit { putBoolean(KEY_REPEAT_SHOW_EDIT, v) }
 
-    fun isLogEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_LOG_ENABLED, true)
+    fun isLogEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_LOG_ENABLED, false)
     fun setLogEnabled(ctx: Context, v: Boolean) {
         prefs(ctx).edit { putBoolean(KEY_LOG_ENABLED, v) }
         StarroadAccessibilityService.refreshRunningInstance()
