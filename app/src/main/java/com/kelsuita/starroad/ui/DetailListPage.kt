@@ -169,6 +169,12 @@ internal fun DetailListPage(
     var showLinkDialog by remember { mutableStateOf(false) }
     val linkNameState = rememberTextFieldState()
     var showBatchEditSheet by remember { mutableStateOf(false) }
+    var longPressedDetail by remember { mutableStateOf<DetailEntity?>(null) }
+    var lastLongPressedDetail by remember { mutableStateOf<DetailEntity?>(null) }
+    LaunchedEffect(longPressedDetail) {
+        if (longPressedDetail != null) lastLongPressedDetail = longPressedDetail
+    }
+    var pendingSingleDelete by remember { mutableStateOf<DetailEntity?>(null) }
 
     // Expandable groups state for Year/All view (first group expanded by default)
     val expandedGroups = remember { mutableStateMapOf<String, Boolean>() }
@@ -290,8 +296,6 @@ internal fun DetailListPage(
         },
         bottomBar = {
             if (selectionMode) {
-                val allIds = filtered.map { it.id }.toSet()
-                val allSelected = allIds.isNotEmpty() && selectedIds.size == allIds.size
                 val hasSelection = selectedIds.isNotEmpty()
                 Surface(
                     color = MiuixTheme.colorScheme.surfaceContainer,
@@ -311,39 +315,17 @@ internal fun DetailListPage(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.clickable {
-                                    selectedIds = if (allSelected) emptySet() else allIds
-                                },
-                            ) {
-                                Checkbox(
-                                    state = ToggleableState(allSelected),
-                                    onClick = { selectedIds = if (allSelected) emptySet() else allIds },
-                                )
+                            Text(
+                                text = tr("detail.list.selected_count", selectedIds.size),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            if (hasSelection) {
                                 Text(
-                                    text = tr("common.select_all"),
-                                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                                    color = MiuixTheme.colorScheme.onSurface,
+                                    text = Money.format(selectedSummary, baseCode, hidden = amountsHidden),
+                                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (selectedSummary < 0L) expenseColor() else if (selectedSummary > 0L) incomeColor() else MiuixTheme.colorScheme.onSurface,
                                 )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = tr("detail.list.selected_count", selectedIds.size),
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                                if (hasSelection) {
-                                    Text(
-                                        text = Money.format(selectedSummary, baseCode, hidden = amountsHidden),
-                                        style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
-                                        color = if (selectedSummary < 0L) expenseColor() else if (selectedSummary > 0L) incomeColor() else MiuixTheme.colorScheme.onSurface,
-                                    )
-                                }
                             }
                         }
                         Row(
@@ -581,8 +563,11 @@ internal fun DetailListPage(
                                                 }
                                             },
                                             onLongClick = {
-                                                selectionMode = true
-                                                selectedIds = selectedIds + d.id
+                                                if (selectionMode) {
+                                                    selectedIds = if (d.id in selectedIds) selectedIds - d.id else selectedIds + d.id
+                                                } else {
+                                                    longPressedDetail = d
+                                                }
                                             },
                                         )
                                     }
@@ -653,8 +638,11 @@ internal fun DetailListPage(
                                                 }
                                             },
                                             onLongClick = {
-                                                selectionMode = true
-                                                selectedIds = selectedIds + d.id
+                                                if (selectionMode) {
+                                                    selectedIds = if (d.id in selectedIds) selectedIds - d.id else selectedIds + d.id
+                                                } else {
+                                                    longPressedDetail = d
+                                                }
                                             },
                                         )
                                     }
@@ -797,6 +785,118 @@ internal fun DetailListPage(
             }
         },
         onDismiss = { showBatchEditSheet = false },
+    )
+
+    // Xiaoxing-aligned detail row long-press action BottomSheet
+    val activeLongDetail = longPressedDetail ?: lastLongPressedDetail
+    AppBottomSheet(
+        show = longPressedDetail != null && activeLongDetail != null,
+        title = activeLongDetail?.let { d ->
+            val title = d.smallTypeName ?: d.bigTypeName ?: tr("detail.type.expense")
+            val code = currencies[d.currencyId]?.code ?: baseCode
+            "$title · ${Money.format(kotlin.math.abs(d.amountCents), code, hidden = amountsHidden)}"
+        } ?: "",
+        onDismissRequest = { longPressedDetail = null },
+    ) { p ->
+        val d = activeLongDetail
+        if (d != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = p.calculateTopPadding() + 8.dp,
+                        bottom = p.calculateBottomPadding() + 20.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SheetCard(insideMargin = PaddingValues(0.dp)) {
+                    BasicComponent(
+                        title = tr("detail.long_press.batch"),
+                        startAction = { ColoredSymbolBadge(iconSelectAll, SettingsAccents.Blue, sizeDp = 30, iconSizeDp = 16, cornerDp = 8) },
+                        onClick = {
+                            longPressedDetail = null
+                            selectionMode = true
+                            selectedIds = setOf(d.id)
+                        },
+                    )
+                    if (d.detailType != 4) {
+                        BasicComponent(
+                            title = tr("detail.long_press.copy"),
+                            startAction = { ColoredSymbolBadge(iconCopy, SettingsAccents.Teal, sizeDp = 30, iconSizeDp = 16, cornerDp = 8) },
+                            onClick = {
+                                longPressedDetail = null
+                                scope.launch {
+                                    val newId = detailRepository.duplicateDetail(d.id)
+                                    if (newId > 0L) onShowNotice(tr("detail.long_press.copied"))
+                                }
+                            },
+                        )
+                    }
+                    if (d.detailType == 0 && d.isPre == 0 && (d.amountCents - d.refundAmountCents) > 0L) {
+                        BasicComponent(
+                            title = tr("detail.long_press.refund"),
+                            startAction = { ColoredSymbolBadge(iconRefresh, SettingsAccents.Orange, sizeDp = 30, iconSizeDp = 16, cornerDp = 8) },
+                            onClick = {
+                                longPressedDetail = null
+                                onEditDetail(d.id)
+                            },
+                        )
+                    }
+                    if (d.linkId > 0L && d.linkId in validLinkIds) {
+                        BasicComponent(
+                            title = tr("detail.long_press.unlink"),
+                            startAction = { ColoredSymbolBadge(iconLink, SettingsAccents.Purple, sizeDp = 30, iconSizeDp = 16, cornerDp = 8) },
+                            onClick = {
+                                longPressedDetail = null
+                                scope.launch {
+                                    detailRepository.unlinkDetails(setOf(d.id))
+                                    onShowNotice(tr("detail.long_press.unlinked"))
+                                }
+                            },
+                        )
+                    }
+                    if (d.detailType != 4 && d.bx != 2) {
+                        BasicComponent(
+                            title = tr("detail.long_press.edit"),
+                            startAction = { ColoredSymbolBadge(iconEdit, SettingsAccents.Green, sizeDp = 30, iconSizeDp = 16, cornerDp = 8) },
+                            onClick = {
+                                longPressedDetail = null
+                                onEditDetail(d.id)
+                            },
+                        )
+                    }
+                    BasicComponent(
+                        title = tr("detail.long_press.delete"),
+                        startAction = { ColoredSymbolBadge(iconDelete, SettingsAccents.Red, sizeDp = 30, iconSizeDp = 16, cornerDp = 8) },
+                        onClick = {
+                            longPressedDetail = null
+                            pendingSingleDelete = d
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    AppConfirmDialog(
+        show = pendingSingleDelete != null,
+        title = tr("detail.list.delete_title"),
+        summary = tr("detail.list.delete_summary", 1),
+        confirmText = tr("common.delete"),
+        destructive = true,
+        onConfirm = {
+            val target = pendingSingleDelete
+            pendingSingleDelete = null
+            if (target != null) {
+                scope.launch {
+                    detailRepository.softDeleteDetails(setOf(target.id))
+                    onShowNotice(tr("detail.list.deleted_count", 1))
+                }
+            }
+        },
+        onDismissRequest = { pendingSingleDelete = null },
     )
 }
 

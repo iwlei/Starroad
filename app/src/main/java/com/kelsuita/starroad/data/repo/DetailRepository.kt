@@ -921,6 +921,31 @@ class DetailRepository(private val database: StarroadDatabase) {
         }
     }
 
+    suspend fun duplicateDetail(
+        detailId: Long,
+        keepTime: Boolean = false,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Long = withContext(Dispatchers.IO) {
+        val src = database.detailDao().getById(detailId) ?: return@withContext 0L
+        if (src.isDeleted != 0 || src.detailType == 4) return@withContext 0L
+        database.detailDao().insertDetail(
+            src.copy(
+                id = 0L,
+                timeMs = if (keepTime) src.timeMs else nowMs,
+                linkId = 0L,
+                cycleId = 0L,
+                installment = 0,
+                bxAmountCents = 0L,
+                bxCurrencyAmountCents = 0L,
+                refundAmountCents = 0L,
+                refundCurrencyAmountCents = 0L,
+                refundAccountId = 0L,
+                lastUpdateTimeMs = nowMs,
+                createdAtMs = nowMs,
+            ),
+        )
+    }
+
     suspend fun duplicateLinkedGroup(
         linkId: Long,
         nowMs: Long = System.currentTimeMillis(),
