@@ -23,7 +23,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -124,9 +126,8 @@ internal fun TabletSettingsScreen(
     val searchEntries = remember(developerMode, features, com.kelsuita.starroad.data.Languages.current) {
         buildSettingsSearchIndex(developerMode, features)
     }
-    val quickEntries = remember(developerMode, com.kelsuita.starroad.data.Languages.current) {
-        buildSettingsQuickJumpEntries(developerMode)
-    }
+    val density = LocalDensity.current
+    var triggerTopPx by remember { mutableFloatStateOf(0f) }
 
     val paneSwipeDir = if (swipeBackEnabled) {
         if (layoutDirection == LayoutDirection.Rtl) NavSwipeDirection.RightToLeft else NavSwipeDirection.LeftToRight
@@ -176,13 +177,6 @@ internal fun TabletSettingsScreen(
                                         contentDescription = tr("common.back"),
                                     )
                                 },
-                                actions = {
-                                    TopBarIconButton(
-                                        onClick = { onSearchExpandedChange(true) },
-                                        icon = iconSearch,
-                                        contentDescription = tr("settings.search_hint"),
-                                    )
-                                },
                             )
                         },
                     ) { innerPadding ->
@@ -207,6 +201,13 @@ internal fun TabletSettingsScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
+                                item(key = "settings_search_trigger") {
+                                    SettingsSearchTriggerBar(
+                                        visible = !searchExpanded,
+                                        onClick = { onSearchExpandedChange(true) },
+                                        onWindowTopChanged = { triggerTopPx = it },
+                                    )
+                                }
                                 settingsDirectoryItems(
                                     currentBookName = currentBookName,
                                     developerMode = developerMode,
@@ -273,8 +274,10 @@ internal fun TabletSettingsScreen(
             expanded = searchExpanded,
             onDismiss = { onSearchExpandedChange(false) },
             entries = searchEntries,
-            quickEntries = quickEntries,
             blurActive = blurActive,
+            wideLayout = true,
+            pageBackground = pageBackground,
+            triggerOffsetY = with(density) { triggerTopPx.toDp() },
             onSelect = { entry ->
                 val chain = settingsRouteChain(entry.route)
                 replacePaneStack(chain)
