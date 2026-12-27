@@ -388,7 +388,7 @@ internal fun ChartRankPage(
                                                 )
                                                 Spacer(Modifier.width(8.dp))
                                                 Text(
-                                                    text = "${"%.1f".format(pct)}%",
+                                                    text = String.format(java.util.Locale.US, "%.2f%%", pct),
                                                     style = MiuixTheme.textStyles.footnote1,
                                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                                 )

@@ -1749,7 +1749,7 @@ internal fun XiaoxingBezierAreaChart(
                         if (entry == null || entry.y == 0f) return ""
                         val idx = entry.x.toInt()
                         if (dense && idx % 2 != 0 && idx != entries.lastIndex) return ""
-                        return formatCompactChartAmount((entry.y * 100.0).toLong())
+                        return formatCompactChartAmount(kotlin.math.round(entry.y * 100.0).toLong())
                     }
                 }
                 highLightColor = highlightArgb
@@ -1774,10 +1774,9 @@ private fun formatCompactChartAmount(cents: Long): String {
     val absYuan = abs(yuan)
     val sign = if (yuan < 0.0) "-" else ""
     return when {
-        absYuan >= 10000.0 -> String.format(java.util.Locale.US, "%s%.1fw", sign, absYuan / 10000.0)
-        absYuan >= 1000.0 -> String.format(java.util.Locale.US, "%s%.1fk", sign, absYuan / 1000.0)
-        absYuan == absYuan.toLong().toDouble() -> "$sign${absYuan.toLong()}"
-        else -> String.format(java.util.Locale.US, "%s%.1f", sign, absYuan)
+        absYuan >= 10000.0 -> String.format(java.util.Locale.US, "%s%.2fw", sign, absYuan / 10000.0)
+        absYuan >= 1000.0 -> String.format(java.util.Locale.US, "%s%.2fk", sign, absYuan / 1000.0)
+        else -> String.format(java.util.Locale.US, "%s%.2f", sign, absYuan)
     }
 }
 
