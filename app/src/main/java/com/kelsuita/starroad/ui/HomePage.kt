@@ -110,9 +110,12 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.glassPress
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -186,8 +189,9 @@ internal fun HomePage(
     var showFabLongPressChooser by remember { mutableStateOf(false) }
     var showAllQuickEntriesSheet by remember { mutableStateOf(false) }
     val bookPopupAnchor = rememberGlassPopupAnchor()
+    val bookPillShape = remember { GlassShape(20.dp) }
     val bookPillInteraction = remember { MutableInteractionSource() }
-    var showBookPopup by remember { mutableStateOf(false) }
+    var showBookPopup by remember(blurActive) { mutableStateOf(false) }
     var showBookSheet by remember { mutableStateOf(false) }
     var pendingBookId by remember { mutableStateOf<Long?>(null) }
     val bookPickerScope = rememberCoroutineScope()
@@ -404,26 +408,48 @@ internal fun HomePage(
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
                         if (etaBookPickerEnabled) {
-                            Box(
-                                modifier = Modifier
-                                    .glassPopupAnchor(
-                                        anchor = bookPopupAnchor,
-                                        cornerRadius = 20.dp,
-                                        floating = false,
-                                    )
-                                    .glassPress(bookPillInteraction, enabled = true)
-                                    .clickable(
-                                        interactionSource = bookPillInteraction,
-                                        indication = null,
-                                        role = Role.Button,
-                                        onClick = triggerBookPicker,
-                                    )
-                                    .semantics { contentDescription = tr("picker.book.title") },
-                            ) {
-                                HomeBookPill(
-                                    name = currentBookName,
-                                    backdrop = if (blurActive) contentBackdrop else null,
-                                    floating = isScrolled,
+                            if (blurActive) {
+                                val pillWidth = rememberHomeBookPillWidth(currentBookName)
+                                GlassIconButton(
+                                    onClick = triggerBookPicker,
+                                    modifier = Modifier
+                                        .width(pillWidth)
+                                        .height(44.dp)
+                                        .glassPopupAnchor(
+                                            anchor = bookPopupAnchor,
+                                            cornerRadius = 20.dp,
+                                            floating = true,
+                                        )
+                                        .semantics { contentDescription = tr("picker.book.title") },
+                                    shape = bookPillShape,
+                                    content = {
+                                        HomeBookPillContent(
+                                            name = currentBookName,
+                                            modifier = Modifier.glassPopupAnchorContent(bookPopupAnchor),
+                                        )
+                                    },
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .glassPress(bookPillInteraction, enabled = true)
+                                        .clickable(
+                                            interactionSource = bookPillInteraction,
+                                            indication = null,
+                                            role = Role.Button,
+                                            onClick = triggerBookPicker,
+                                        )
+                                        .semantics { contentDescription = tr("picker.book.title") },
+                                ) {
+                                    HomeBookPill(name = currentBookName)
+                                }
+                                HomeBookDropdownPopup(
+                                    show = showBookPopup,
+                                    books = books,
+                                    currentBookId = currentBookId,
+                                    pendingBookId = pendingBookId,
+                                    onDismiss = { showBookPopup = false },
+                                    onSelect = confirmBookPick,
                                 )
                             }
                         } else {
@@ -872,18 +898,14 @@ internal fun HomePage(
             }
         }
         HomeBookPopup(
-            show = showBookPopup && etaBookPickerEnabled,
+            show = showBookPopup && etaBookPickerEnabled && blurActive,
             books = books,
             currentBookId = currentBookId,
             pendingBookId = pendingBookId,
             anchor = bookPopupAnchor,
-            backdrop = if (blurActive) pageBackdrop else null,
+            backdrop = pageBackdrop,
             anchorContent = {
-                HomeBookPill(
-                    name = currentBookName,
-                    backdrop = if (blurActive) contentBackdrop else null,
-                    floating = true,
-                )
+                HomeBookPillContent(name = currentBookName)
             },
             onDismiss = { showBookPopup = false },
             onSelect = confirmBookPick,

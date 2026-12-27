@@ -1,10 +1,8 @@
 package com.kelsuita.starroad.ui
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -15,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,6 +29,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,30 +37,33 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kelsuita.starroad.data.db.BookEntity
 import com.kelsuita.starroad.data.tr
+import top.yukonga.miuix.kmp.basic.DropdownImpl
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
-import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
-import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ExpandList
 import top.yukonga.miuix.kmp.icon.symbol.Ok
-import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassShadows
-import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -69,85 +72,96 @@ import top.yukonga.miuix.kmp.squircle.squircleSurface
 /** Ledgers beyond this count open the searchable sheet instead of the anchored glass popup. */
 internal const val HOME_BOOK_POPUP_LIMIT = 8
 
+/** Text style shared by the pill trigger and its popup anchor copy. */
+@Composable
+private fun homeBookPillTextStyle(): TextStyle = MiuixTheme.textStyles.body2.copy(
+    fontSize = 14.sp,
+    lineHeight = 18.sp,
+    fontWeight = FontWeight.Medium,
+)
+
 /**
- * Home top-bar ledger selector pill: `[badge] 账本名 [chevron]`.
- * Pure visuals — press feedback, click handling and the popup anchor live on the caller's Box.
+ * Measures the pill trigger width for the official [top.yukonga.miuix.kmp.glass.GlassIconButton],
+ * whose own size is fixed to its diameter unless constraints force a wider measure.
+ */
+@Composable
+internal fun rememberHomeBookPillWidth(name: String): Dp {
+    val textStyle = homeBookPillTextStyle()
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val maxTextWidthPx = with(density) { 180.dp.roundToPx() }
+    val measuredTextWidthPx = remember(name, textStyle, textMeasurer, maxTextWidthPx) {
+        textMeasurer.measure(
+            text = AnnotatedString(name),
+            style = textStyle,
+            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
+            maxLines = 1,
+            constraints = Constraints(maxWidth = maxTextWidthPx),
+        ).size.width
+    }
+    return with(density) {
+        measuredTextWidthPx.toDp() + 13.dp + 18.dp + 6.dp + 2.dp + 16.dp + 10.dp
+    }
+}
+
+/**
+ * Foreground content of the home top-bar ledger pill: `[badge] 账本名 [chevron]`.
+ * The glass surface is supplied by `GlassIconButton` inside a glass top bar.
+ */
+@Composable
+internal fun HomeBookPillContent(
+    name: String,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val chevronColor = MiuixTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.46f else 0.42f)
+    Row(
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.padding(start = 13.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        ColoredSymbolBadge(
+            icon = iconBook,
+            color = MiuixTheme.colorScheme.primary,
+            sizeDp = 18,
+            iconSizeDp = 11,
+            cornerDp = 5,
+            tint = MiuixTheme.colorScheme.onPrimary,
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = name,
+            style = homeBookPillTextStyle(),
+            color = MiuixTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 180.dp),
+        )
+        Spacer(modifier = Modifier.width(2.dp))
+        Icon(
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.ExpandList),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = chevronColor,
+        )
+    }
+}
+
+/**
+ * Home top-bar ledger pill used when blur is off (classic non-glass top bar).
+ * Press feedback and click handling live on the caller's Box.
  */
 @Composable
 internal fun HomeBookPill(
     name: String,
-    backdrop: Backdrop?,
     modifier: Modifier = Modifier,
-    floating: Boolean = true,
 ) {
-    val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val chevronColor = MiuixTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.46f else 0.42f)
-    val pillShape = remember { GlassShape(20.dp) }
-    // Mirror GlassIconButton inside GlassTopAppBar: transparent at rest, glass material fades in on scroll.
-    val materialProgress = animateFloatAsState(
-        targetValue = if (floating) 1f else 0f,
-        animationSpec = GlassMotion.topBarButtonFloat(),
-        label = "homeBookPillMaterial",
-    )
     Box(
-        modifier = modifier.heightIn(min = 40.dp),
+        modifier = modifier.height(44.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .graphicsLayer { alpha = materialProgress.value }
-                .glassPanel(
-                    backdrop = backdrop,
-                    shape = pillShape,
-                    style = GlassDefaults.Style,
-                    material = GlassTopAppBarDefaults.buttonMaterial(),
-                    stroke = if (backdrop == null) null else GlassTopAppBarDefaults.buttonStroke(),
-                    shadow = GlassShadows.Regular,
-                    shading = false,
-                    fallback = if (backdrop == null) {
-                        Modifier.clip(pillShape)
-                    } else {
-                        Modifier
-                            .clip(pillShape)
-                            .background(GlassTopAppBarDefaults.buttonFill())
-                    },
-                ),
-        )
-        Row(
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 13.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
-        ) {
-            ColoredSymbolBadge(
-                icon = iconBook,
-                color = MiuixTheme.colorScheme.primary,
-                sizeDp = 18,
-                iconSizeDp = 11,
-                cornerDp = 5,
-                tint = MiuixTheme.colorScheme.onPrimary,
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = name,
-                style = MiuixTheme.textStyles.body2.copy(
-                    fontSize = 14.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                color = MiuixTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 180.dp),
-            )
-            Spacer(modifier = Modifier.width(2.dp))
-            Icon(
-                painter = rememberSymbolPainter(MiuixIcons.Symbol.ExpandList),
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = chevronColor,
-            )
-        }
+        HomeBookPillContent(name = name)
     }
 }
 
@@ -190,6 +204,58 @@ internal fun BoxScope.HomeBookPopup(
                 selected = book.id == selectedId,
                 onClick = { onSelect(book) },
             )
+        }
+    }
+}
+
+/**
+ * Non-glass ledger menu used when blur is off: the official [OverlayListPopup] dropdown anchored
+ * to the pill, so it plays Miuix's regular scale/clip reveal instead of the glass morph animation.
+ */
+@Composable
+internal fun HomeBookDropdownPopup(
+    show: Boolean,
+    books: List<BookEntity>,
+    currentBookId: Long,
+    pendingBookId: Long?,
+    onDismiss: () -> Unit,
+    onSelect: (BookEntity) -> Unit,
+) {
+    val selectedId = pendingBookId ?: currentBookId
+    OverlayListPopup(
+        show = show,
+        onDismissRequest = onDismiss,
+        maxHeight = 380.dp,
+    ) {
+        ListPopupColumn {
+            books.forEachIndexed { index, book ->
+                val selected = book.id == selectedId
+                key(book.id) {
+                    DropdownImpl(
+                        item = DropdownItem(
+                            text = book.name,
+                            icon = { iconModifier ->
+                                // Apply the official icon cell modifier (26dp min cell + 12dp end gap).
+                                Box(
+                                    modifier = iconModifier,
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    BookPickerBadge(
+                                        selected = selected,
+                                        sizeDp = 22,
+                                        iconSizeDp = 13,
+                                        cornerDp = 7,
+                                    )
+                                }
+                            },
+                        ),
+                        optionSize = books.size,
+                        isSelected = selected,
+                        index = index,
+                        onSelectedIndexChange = { onSelect(book) },
+                    )
+                }
+            }
         }
     }
 }
