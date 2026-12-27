@@ -1,12 +1,17 @@
 package com.kelsuita.starroad.auto
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import com.kelsuita.starroad.auto.vector.CategoryVectorEngine
 import com.kelsuita.starroad.auto.vector.VectorConfig
 import com.kelsuita.starroad.data.db.CategoryVectorEntity
@@ -41,6 +46,13 @@ class StarroadAccessibilityService : AccessibilityService() {
 
     private lateinit var overlayHost: AutoOverlayHost
     private var keepAlivePixelView: View? = null
+    private var keepAliveReceiver: BroadcastReceiver? = null
+
+    @Volatile
+    private var isAutoPaused: Boolean = false
+
+    @Volatile
+    private var lastPauseToggleMs: Long = 0L
 
     @Volatile
     private var currentActivityName: String = ""
@@ -72,14 +84,63 @@ class StarroadAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         runningInstance = WeakReference(this)
         overlayHost = AutoOverlayHost(this)
+        registerKeepAliveReceiver()
         refreshRuntimeConfig()
         AutoTrackLogManager.log(this, "A11y", "无障碍自动记账服务已连接")
     }
 
+    private fun registerKeepAliveReceiver() {
+        if (keepAliveReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    AutoKeepAliveHelper.ACTION_TOGGLE_PAUSE -> {
+                        val now = System.currentTimeMillis()
+                        if (now - lastPauseToggleMs < 250L) return
+                        lastPauseToggleMs = now
+                        isAutoPaused = !isAutoPaused
+                        if (isAutoPaused) {
+                            mainHandler.removeCallbacks(scanRunnable)
+                            pendingScanFirstEventMs = 0L
+                            lastScreenFingerprint = ""
+                            lastResultSignature = ""
+                            if (::overlayHost.isInitialized && overlayHost.isShowing) {
+                                overlayHost.dismiss()
+                            }
+                            AutoTrackLogManager.log(this@StarroadAccessibilityService, "KeepAlive", "用户通过常驻通知暂停自动记账")
+                        } else {
+                            AutoTrackLogManager.log(this@StarroadAccessibilityService, "KeepAlive", "用户通过常驻通知恢复自动记账")
+                        }
+                        AutoKeepAliveHelper.updateForegroundNotification(this@StarroadAccessibilityService, serviceScope, isAutoPaused)
+                    }
+                    AutoKeepAliveHelper.ACTION_REFRESH_NOTIFICATION,
+                    Intent.ACTION_DATE_CHANGED,
+                    Intent.ACTION_TIME_CHANGED,
+                    -> {
+                        AutoKeepAliveHelper.updateForegroundNotification(this@StarroadAccessibilityService, serviceScope, isAutoPaused)
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(AutoKeepAliveHelper.ACTION_TOGGLE_PAUSE)
+            addAction(AutoKeepAliveHelper.ACTION_REFRESH_NOTIFICATION)
+            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_TIME_CHANGED)
+        }
+        runCatching {
+            ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            keepAliveReceiver = receiver
+        }
+    }
+
     internal fun refreshRuntimeConfig() {
         mainHandler.post {
+            if (!AutoTrackConfig.isEnabled(this)) {
+                isAutoPaused = false
+            }
             AutoKeepAliveHelper.updateDynamicPackageNames(this, SUPPORTED_FALLBACK_PACKAGES)
-            AutoKeepAliveHelper.updateForegroundNotification(this)
+            AutoKeepAliveHelper.updateForegroundNotification(this, serviceScope, isAutoPaused)
             keepAlivePixelView = AutoKeepAliveHelper.updateKeepAlivePixel(this, keepAlivePixelView)
         }
     }
@@ -139,7 +200,7 @@ class StarroadAccessibilityService : AccessibilityService() {
         }
 
         val logEnabled = AutoTrackConfig.isLogEnabled(this)
-        val assistantEnabled = AutoTrackConfig.isEnabled(this)
+        val assistantEnabled = AutoTrackConfig.isEnabled(this) && !isAutoPaused
         if (!assistantEnabled && !logEnabled) return
 
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
@@ -573,6 +634,7 @@ class StarroadAccessibilityService : AccessibilityService() {
             when (val res = DetailRepository(db).saveDetail(form)) {
                 is SaveDetailResult.Success -> {
                     AutoTrackLogManager.log(applicationContext, "Save", "静默入库成功 #${res.primaryId}")
+                    refreshRuntimeConfig()
                     if (VectorConfig.learnBackgroundSave(applicationContext) && detailType in 0..1) {
                         CategoryVectorEngine.learnSample(
                             context = applicationContext,
@@ -623,6 +685,8 @@ class StarroadAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         runningInstance = null
+        keepAliveReceiver?.let { r -> runCatching { unregisterReceiver(r) } }
+        keepAliveReceiver = null
         mainHandler.removeCallbacks(scanRunnable)
         AutoKeepAliveHelper.removeKeepAlivePixel(this, keepAlivePixelView)
         keepAlivePixelView = null

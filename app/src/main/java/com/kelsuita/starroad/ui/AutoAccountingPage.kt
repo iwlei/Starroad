@@ -125,6 +125,9 @@ internal fun AutoAccountingPage(
     var repeatShowEdit by remember { mutableStateOf(AutoTrackConfig.isRepeatShowEditEnabled(context)) }
     var logEnabled by remember { mutableStateOf(AutoTrackConfig.isLogEnabled(context)) }
     var keepAliveNotif by remember { mutableStateOf(AutoTrackConfig.isKeepAliveNotificationEnabled(context)) }
+    var keepAliveSlot1 by remember { mutableIntStateOf(AutoTrackConfig.keepAliveNotifSlot1(context)) }
+    var keepAliveSlot2 by remember { mutableIntStateOf(AutoTrackConfig.keepAliveNotifSlot2(context)) }
+    var keepAliveClickAction by remember { mutableIntStateOf(AutoTrackConfig.keepAliveNotifClickAction(context)) }
     var keepAlivePixel by remember { mutableStateOf(AutoTrackConfig.isKeepAlivePixelEnabled(context)) }
     var autoChannelTag by remember { mutableStateOf(AutoTrackConfig.isAutoChannelTagEnabled(context)) }
     var defaultAccountId by remember { mutableLongStateOf(AutoTrackConfig.defaultAccountId(context)) }
@@ -319,6 +322,66 @@ internal fun AutoAccountingPage(
                                         keepAliveNotif = it
                                     },
                                 )
+                                MiuixExpandableContent(expanded = keepAliveNotif) {
+                                    val notifMetricChoices = remember(activeAccounts, com.kelsuita.starroad.data.Languages.current) {
+                                        buildList {
+                                            add(AutoTrackConfig.NOTIFY_SLOT_NONE to tr("auto.keepalive_slot_none"))
+                                            listOf(
+                                                com.kelsuita.starroad.domain.HomeMetric.MONTH_EXPENSE,
+                                                com.kelsuita.starroad.domain.HomeMetric.MONTH_INCOME,
+                                                com.kelsuita.starroad.domain.HomeMetric.MONTH_BALANCE,
+                                                com.kelsuita.starroad.domain.HomeMetric.TODAY_EXPENSE,
+                                                com.kelsuita.starroad.domain.HomeMetric.TODAY_INCOME,
+                                                com.kelsuita.starroad.domain.HomeMetric.TODAY_BALANCE,
+                                                com.kelsuita.starroad.domain.HomeMetric.WEEK_EXPENSE,
+                                                com.kelsuita.starroad.domain.HomeMetric.YEAR_EXPENSE,
+                                                com.kelsuita.starroad.domain.HomeMetric.REMAINING_BUDGET,
+                                                com.kelsuita.starroad.domain.HomeMetric.REMAINING_DAILY_BUDGET,
+                                                com.kelsuita.starroad.domain.HomeMetric.NET_ASSETS,
+                                                com.kelsuita.starroad.domain.HomeMetric.TOTAL_ASSETS,
+                                                com.kelsuita.starroad.domain.HomeMetric.TOTAL_LIABILITIES,
+                                            ).forEach { m -> add(m.id to tr(m.labelKey)) }
+                                            activeAccounts.filter { it.isDeleted == 0 }.forEach { acc ->
+                                                add(-(acc.id.toInt() + AutoTrackConfig.NOTIFY_SLOT_ACCOUNT_OFFSET) to tr("auto.keepalive_slot_account", acc.name))
+                                            }
+                                        }
+                                    }
+                                    val notifSlotLabels = remember(notifMetricChoices) { notifMetricChoices.map { it.second } }
+                                    val slot1Idx = notifMetricChoices.indexOfFirst { it.first == keepAliveSlot1 }.coerceAtLeast(0)
+                                    val slot2Idx = notifMetricChoices.indexOfFirst { it.first == keepAliveSlot2 }.coerceAtLeast(0)
+                                    AppDropdownPreference(
+                                        title = tr("auto.keepalive_slot1"),
+                                        items = notifSlotLabels,
+                                        selectedIndex = slot1Idx,
+                                        onSelectedIndexChange = { idx ->
+                                            val chosen = notifMetricChoices.getOrNull(idx)?.first ?: AutoTrackConfig.NOTIFY_SLOT_NONE
+                                            keepAliveSlot1 = chosen
+                                            AutoTrackConfig.setKeepAliveNotifSlot1(context, chosen)
+                                        },
+                                    )
+                                    AppDropdownPreference(
+                                        title = tr("auto.keepalive_slot2"),
+                                        items = notifSlotLabels,
+                                        selectedIndex = slot2Idx,
+                                        onSelectedIndexChange = { idx ->
+                                            val chosen = notifMetricChoices.getOrNull(idx)?.first ?: AutoTrackConfig.NOTIFY_SLOT_NONE
+                                            keepAliveSlot2 = chosen
+                                            AutoTrackConfig.setKeepAliveNotifSlot2(context, chosen)
+                                        },
+                                    )
+                                    AppDropdownPreference(
+                                        title = tr("auto.keepalive_click_action"),
+                                        items = listOf(
+                                            tr("auto.keepalive_click_toggle_pause"),
+                                            tr("auto.keepalive_click_open_app"),
+                                        ),
+                                        selectedIndex = keepAliveClickAction.coerceIn(0, 1),
+                                        onSelectedIndexChange = { idx ->
+                                            keepAliveClickAction = idx
+                                            AutoTrackConfig.setKeepAliveNotifClickAction(context, idx)
+                                        },
+                                    )
+                                }
                                 SwitchPreference(
                                     title = tr("auto.keepalive_pixel"),
                                     summary = tr("auto.keepalive_pixel_summary"),

@@ -493,6 +493,7 @@ internal fun AutoConfirmSheetHost(
                             AutoDraftManager.remove(context, draftId)
                         }
                         savedMessage = tr("common.saved")
+                        StarroadAccessibilityService.refreshRunningInstance()
                         dismissAction = SheetDismissAction.SAVED
                         showSheet = false
                     }

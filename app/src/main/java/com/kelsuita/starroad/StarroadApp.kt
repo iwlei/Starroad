@@ -568,6 +568,9 @@ internal fun StarroadApp(
             pendingReimburseAssetsCents = pendingReimburseAssets,
         )
     }
+    LaunchedEffect(allDetails, accounts, currentBook?.id, netAssets) {
+        com.kelsuita.starroad.auto.StarroadAccessibilityService.refreshRunningInstance()
+    }
 
     val tabOrder = remember(displaySettings.dataDisplay.navOrderPreset) {
         navTabOrderForPreset(displaySettings.dataDisplay.navOrderPreset)

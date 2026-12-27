@@ -16,19 +16,143 @@ import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import com.kelsuita.starroad.MainActivity
 import com.kelsuita.starroad.R
+import com.kelsuita.starroad.data.PreferencesStore
+import com.kelsuita.starroad.data.db.DatabaseSeeder
+import com.kelsuita.starroad.data.db.StarroadDatabase
+import com.kelsuita.starroad.data.tr
+import com.kelsuita.starroad.domain.BalanceCalculator
+import com.kelsuita.starroad.domain.BudgetEngine
+import com.kelsuita.starroad.domain.BudgetFilterSpec
+import com.kelsuita.starroad.domain.HomeMetric
+import com.kelsuita.starroad.domain.HomeSummaryCalculator
+import com.kelsuita.starroad.domain.Money
+import com.kelsuita.starroad.domain.NetAssetsCalculator
+import com.kelsuita.starroad.domain.ReimbursementEngine
+import com.kelsuita.starroad.sync.ReminderNotifications
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Isolated keep-alive & dynamic package-filter helper for [StarroadAccessibilityService].
  * Kept completely separate from Tally-ported rule engine files so upstream rule sync stays conflict-free.
+ *
+ * Foreground notification mirrors Xiaoxing's persistent auto-accounting bar:
+ * - Displays up to 2 configurable live metrics (expense/income/balance/budget/net-assets/account balance).
+ * - Tapping the notification body toggles auto-accounting pause/resume (configurable to open app).
+ * - Provides quick actions: Pause/Resume, Template, and Quick Record.
  */
 object AutoKeepAliveHelper {
     private const val CHANNEL_ID = "starroad_auto_keepalive"
     private const val NOTIFICATION_ID = 4109
 
-    fun updateForegroundNotification(service: AccessibilityService) {
+    const val ACTION_TOGGLE_PAUSE = "com.kelsuita.starroad.auto.ACTION_TOGGLE_PAUSE"
+    const val ACTION_REFRESH_NOTIFICATION = "com.kelsuita.starroad.auto.ACTION_REFRESH_NOTIFICATION"
+
+    fun updateForegroundNotification(
+        service: AccessibilityService,
+        scope: CoroutineScope,
+        isPaused: Boolean,
+    ) {
         val enabled = AutoTrackConfig.isKeepAliveNotificationEnabled(service) &&
             AutoTrackConfig.isEnabled(service)
         if (!enabled) {
+            runCatching { service.stopForeground(AccessibilityService.STOP_FOREGROUND_REMOVE) }
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val dataLine = runCatching { buildLiveDataLine(service) }
+                .getOrElse { tr("app.name") }
+            withContext(Dispatchers.Main) {
+                postForegroundNotification(service, dataLine, isPaused)
+            }
+        }
+    }
+
+    private suspend fun buildLiveDataLine(context: Context): String {
+        val slot1 = AutoTrackConfig.keepAliveNotifSlot1(context)
+        val slot2 = AutoTrackConfig.keepAliveNotifSlot2(context)
+        if (slot1 == AutoTrackConfig.NOTIFY_SLOT_NONE && slot2 == AutoTrackConfig.NOTIFY_SLOT_NONE) {
+            return tr("app.name")
+        }
+        val db = StarroadDatabase.getInstance(context)
+        val books = db.bookDao().getActive()
+        val currentBookId = db.appConfigDao().get(DatabaseSeeder.KEY_CURRENT_BOOK_ID)?.toLongOrNull()
+            ?: books.firstOrNull()?.id
+            ?: 1L
+        val currentBook = books.firstOrNull { it.id == currentBookId } ?: books.firstOrNull()
+        val currencies = db.currencyDao().getAll().associateBy { it.id.toInt() }
+        val baseCurrencyId = currentBook?.currencyId ?: 0
+        val baseCode = currencies[baseCurrencyId]?.code ?: "CNY"
+        val monthStart = db.appConfigDao().get(DatabaseSeeder.KEY_MONTH_START)?.toIntOrNull() ?: 1
+        val weekStart = db.appConfigDao().get(DatabaseSeeder.KEY_WEEK_START)?.toIntOrNull() ?: 1
+        val allDetails = db.detailDao().getAllActive()
+        val bookDetails = allDetails.filter { it.bookId == currentBookId }
+        val accounts = db.accountDao().getActiveAccounts()
+        val balances = BalanceCalculator.computeBalances(accounts, allDetails, emptyList())
+        val prefs = PreferencesStore(context)
+        val accounting = prefs.accountingSettings()
+        val pendingBx = if (accounting.reimburseIncludeInNetAssets) {
+            ReimbursementEngine.pendingNetAssetsBonusCents(allDetails, accounts)
+        } else {
+            0L
+        }
+        val netAssets = NetAssetsCalculator.compute(
+            accounts = accounts,
+            balances = balances,
+            currencies = currencies,
+            baseCurrencyId = baseCurrencyId,
+            pendingReimburseAssetsCents = pendingBx,
+        )
+        val nowMs = System.currentTimeMillis()
+        val budgetItems = db.budgetDao().getAllItems().filter { it.isDeleted == 0 && it.bookId == currentBookId }
+        val defaultBudgetItem = budgetItems.firstOrNull { it.detailType == 0 && it.isDefault != 0 }
+            ?: budgetItems.firstOrNull { it.detailType == 0 }
+        val defaultBudget = defaultBudgetItem?.let { item ->
+            val filters = BudgetFilterSpec.fromEntities(db.budgetDao().getFiltersForItem(item.id))
+            BudgetEngine.evaluate(
+                item = item,
+                filters = filters,
+                details = bookDetails,
+                nowMs = nowMs,
+                monthStart = monthStart,
+                weekStart = weekStart,
+            )
+        }
+
+        fun resolveSlot(slot: Int): String? {
+            if (slot == AutoTrackConfig.NOTIFY_SLOT_NONE) return null
+            if (slot <= -AutoTrackConfig.NOTIFY_SLOT_ACCOUNT_OFFSET) {
+                val accId = (-slot - AutoTrackConfig.NOTIFY_SLOT_ACCOUNT_OFFSET).toLong()
+                val acc = accounts.firstOrNull { it.id == accId } ?: return null
+                val accCode = currencies[acc.currencyId]?.code ?: baseCode
+                val bal = balances[acc.id] ?: 0L
+                return "${acc.name} ${Money.format(bal, accCode)}"
+            }
+            val metric = HomeMetric.fromId(slot)
+            val value = HomeSummaryCalculator.metricValue(
+                metric = metric,
+                bookDetails = bookDetails,
+                netAssets = netAssets,
+                nowMs = nowMs,
+                monthStart = monthStart,
+                weekStart = weekStart,
+                defaultBudget = defaultBudget,
+            )
+            return "${tr(metric.labelKey)} ${Money.format(value, baseCode)}"
+        }
+
+        val parts = listOfNotNull(resolveSlot(slot1), resolveSlot(slot2))
+        return if (parts.isEmpty()) tr("app.name") else parts.joinToString(" · ")
+    }
+
+    private fun postForegroundNotification(
+        service: AccessibilityService,
+        dataLine: String,
+        isPaused: Boolean,
+    ) {
+        if (!AutoTrackConfig.isKeepAliveNotificationEnabled(service) || !AutoTrackConfig.isEnabled(service)) {
             runCatching { service.stopForeground(AccessibilityService.STOP_FOREGROUND_REMOVE) }
             return
         }
@@ -37,31 +161,79 @@ object AutoKeepAliveHelper {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "自动记账保活服务",
+                    tr("auto.keepalive_channel"),
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
-                    description = "保持自动记账无障碍服务在后台稳定运行"
+                    description = tr("auto.keepalive_channel_desc")
                     setShowBadge(false)
                 }
                 nm.createNotificationChannel(channel)
             }
-            val openIntent = Intent(service, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            }
-            val pi = PendingIntent.getActivity(
+            val togglePauseIntent = Intent(ACTION_TOGGLE_PAUSE).setPackage(service.packageName)
+            val togglePausePi = PendingIntent.getBroadcast(
                 service,
-                4109,
-                openIntent,
+                4110,
+                togglePauseIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
+            fun routeIntent(route: String?, reqCode: Int): PendingIntent {
+                val intent = Intent(service, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    if (route != null) putExtra(ReminderNotifications.EXTRA_OPEN_ROUTE, route)
+                }
+                return PendingIntent.getActivity(
+                    service,
+                    reqCode,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+            }
+            val clickAction = AutoTrackConfig.keepAliveNotifClickAction(service)
+            val contentPi = if (clickAction == AutoTrackConfig.NOTIFY_CLICK_TOGGLE_PAUSE) {
+                togglePausePi
+            } else {
+                routeIntent(null, 4109)
+            }
+            val title = if (isPaused) {
+                tr("auto.keepalive_paused_title", dataLine)
+            } else {
+                dataLine
+            }
+            val body = when {
+                isPaused && clickAction == AutoTrackConfig.NOTIFY_CLICK_TOGGLE_PAUSE ->
+                    tr("auto.keepalive_paused_body_toggle")
+                isPaused ->
+                    tr("auto.keepalive_paused_body_open")
+                clickAction == AutoTrackConfig.NOTIFY_CLICK_TOGGLE_PAUSE ->
+                    tr("auto.keepalive_active_body_toggle")
+                else ->
+                    tr("auto.keepalive_active_body_open")
+            }
+
             val notification = NotificationCompat.Builder(service, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_starroad)
-                .setContentTitle("星程自动记账运行中")
-                .setContentText("正在监听支付页面，点击返回星程")
+                .setContentTitle(title)
+                .setContentText(body)
                 .setOngoing(true)
                 .setSilent(true)
+                .setOnlyAlertOnce(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
-                .setContentIntent(pi)
+                .setContentIntent(contentPi)
+                .addAction(
+                    0,
+                    tr(if (isPaused) "auto.keepalive_action_resume" else "auto.keepalive_action_pause"),
+                    togglePausePi,
+                )
+                .addAction(
+                    0,
+                    tr("notify.quick_bar_action_template"),
+                    routeIntent("template_list", 4111),
+                )
+                .addAction(
+                    0,
+                    tr("notify.quick_bar_action_record"),
+                    routeIntent("detail_create", 4112),
+                )
                 .build()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 service.startForeground(

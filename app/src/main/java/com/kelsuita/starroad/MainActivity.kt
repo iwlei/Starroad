@@ -416,6 +416,7 @@ class MainActivity : ComponentActivity() {
             }
             try {
                 QuickRecordNotification.sync(this@MainActivity, app.database, prefs.reminderSettings())
+                com.kelsuita.starroad.auto.StarroadAccessibilityService.refreshRunningInstance()
             } catch (_: Exception) {
             }
             try {

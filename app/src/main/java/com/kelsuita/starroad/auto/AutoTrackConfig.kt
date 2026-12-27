@@ -18,7 +18,15 @@ object AutoTrackConfig {
     private const val KEY_LOG_ENABLED = "auto_log_enabled"
     private const val KEY_SILENT_DEFAULT = "auto_silent_default"
     private const val KEY_KEEPALIVE_NOTIF = "auto_keepalive_notif"
+    private const val KEY_KEEPALIVE_SLOT1 = "auto_keepalive_slot1"
+    private const val KEY_KEEPALIVE_SLOT2 = "auto_keepalive_slot2"
+    private const val KEY_KEEPALIVE_CLICK_ACTION = "auto_keepalive_click_action"
     private const val KEY_KEEPALIVE_PIXEL = "auto_keepalive_pixel"
+
+    const val NOTIFY_SLOT_NONE = -1
+    const val NOTIFY_SLOT_ACCOUNT_OFFSET = 100
+    const val NOTIFY_CLICK_TOGGLE_PAUSE = 0
+    const val NOTIFY_CLICK_OPEN_APP = 1
     private const val KEY_AUTO_CHANNEL_TAG = "auto_channel_tag"
     private const val KEY_DEFAULT_ACCOUNT_ID = "auto_default_account_id"
     private const val KEY_DEFAULT_EXPENSE_SMALL_ID = "auto_default_expense_small_id"
@@ -58,6 +66,26 @@ object AutoTrackConfig {
     fun isKeepAliveNotificationEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_KEEPALIVE_NOTIF, false)
     fun setKeepAliveNotificationEnabled(ctx: Context, v: Boolean) {
         prefs(ctx).edit { putBoolean(KEY_KEEPALIVE_NOTIF, v) }
+        StarroadAccessibilityService.refreshRunningInstance()
+    }
+
+    /** Slot values: -1 = hidden, 0..23 = HomeMetric.id, <= -100 = specific account ((-value) - 100). */
+    fun keepAliveNotifSlot1(ctx: Context): Int = prefs(ctx).getInt(KEY_KEEPALIVE_SLOT1, 3) // MONTH_EXPENSE
+    fun setKeepAliveNotifSlot1(ctx: Context, value: Int) {
+        prefs(ctx).edit { putInt(KEY_KEEPALIVE_SLOT1, value) }
+        StarroadAccessibilityService.refreshRunningInstance()
+    }
+
+    fun keepAliveNotifSlot2(ctx: Context): Int = prefs(ctx).getInt(KEY_KEEPALIVE_SLOT2, 5) // MONTH_BALANCE
+    fun setKeepAliveNotifSlot2(ctx: Context, value: Int) {
+        prefs(ctx).edit { putInt(KEY_KEEPALIVE_SLOT2, value) }
+        StarroadAccessibilityService.refreshRunningInstance()
+    }
+
+    fun keepAliveNotifClickAction(ctx: Context): Int =
+        prefs(ctx).getInt(KEY_KEEPALIVE_CLICK_ACTION, NOTIFY_CLICK_TOGGLE_PAUSE)
+    fun setKeepAliveNotifClickAction(ctx: Context, action: Int) {
+        prefs(ctx).edit { putInt(KEY_KEEPALIVE_CLICK_ACTION, action.coerceIn(0, 1)) }
         StarroadAccessibilityService.refreshRunningInstance()
     }
 
