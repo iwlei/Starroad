@@ -56,7 +56,6 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SearchBar
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -217,8 +216,7 @@ internal fun DetailSearchPage(
                     ) {
                         if (query.isBlank() && searchHistory.isNotEmpty()) {
                             item(key = "history") {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    SmallTitle(tr("detail.search.history"), insideMargin = PaddingValues(bottom = 6.dp))
+                                CardSection(title = tr("detail.search.history")) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),

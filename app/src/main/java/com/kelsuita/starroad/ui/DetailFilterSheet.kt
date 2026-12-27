@@ -30,7 +30,6 @@ import com.kelsuita.starroad.domain.DetailFilterCriteria
 import com.kelsuita.starroad.domain.Money
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.glass.GlassTextField
@@ -92,8 +91,7 @@ internal fun DetailFilterSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    SmallTitle(tr("detail.filter.types"), insideMargin = PaddingValues(bottom = 6.dp))
+                CardSection(title = tr("detail.filter.types")) {
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -116,8 +114,7 @@ internal fun DetailFilterSheet(
                 }
             }
             item {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    SmallTitle(tr("detail.filter.amount_range"), insideMargin = PaddingValues(bottom = 6.dp))
+                CardSection(title = tr("detail.filter.amount_range")) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         SheetTextField(
                             state = minState,
@@ -138,8 +135,7 @@ internal fun DetailFilterSheet(
             }
             if (accounts.isNotEmpty()) {
                 item {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        SmallTitle(tr("detail.filter.accounts"), insideMargin = PaddingValues(bottom = 6.dp))
+                    CardSection(title = tr("detail.filter.accounts")) {
                         androidx.compose.foundation.lazy.LazyRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -159,8 +155,7 @@ internal fun DetailFilterSheet(
             }
             if (smallCategories.isNotEmpty()) {
                 item {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        SmallTitle(tr("detail.filter.categories"), insideMargin = PaddingValues(bottom = 6.dp))
+                    CardSection(title = tr("detail.filter.categories")) {
                         androidx.compose.foundation.lazy.LazyRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -180,8 +175,7 @@ internal fun DetailFilterSheet(
             }
             if (tags.isNotEmpty()) {
                 item {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        SmallTitle(tr("detail.filter.tags"), insideMargin = PaddingValues(bottom = 6.dp))
+                    CardSection(title = tr("detail.filter.tags")) {
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -200,8 +194,7 @@ internal fun DetailFilterSheet(
             }
             if (shops.isNotEmpty()) {
                 item {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        SmallTitle(tr("detail.filter.shops"), insideMargin = PaddingValues(bottom = 6.dp))
+                    CardSection(title = tr("detail.filter.shops")) {
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
