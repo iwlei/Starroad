@@ -115,7 +115,7 @@ internal fun SettingsEntryRow(
             if (endText != null) {
                 Text(
                     text = endText,
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantActions,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

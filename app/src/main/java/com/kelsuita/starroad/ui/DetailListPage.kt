@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -110,6 +109,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -916,7 +916,7 @@ private fun BatchActionButton(
     val effectiveTint = if (enabled) tint else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.4f)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .squircleClip(10.dp)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 6.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1477,7 +1477,7 @@ private fun DetailRowImageThumbnails(paths: List<String>) {
             Box(
                 modifier = Modifier
                     .size(52.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .squircleClip(8.dp)
                     .background(MiuixTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1509,7 +1509,7 @@ private fun DetailMetaPill(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(5.dp))
+            .squircleClip(5.dp)
             .background(color.copy(alpha = 0.13f))
             .padding(horizontal = 5.dp, vertical = 1.dp),
     ) {
@@ -1531,7 +1531,7 @@ internal fun ReimbursementStatusBadge(bx: Int) {
     val accent = if (isPending) SettingsAccents.Orange else SettingsAccents.Green
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(5.dp))
+            .squircleClip(5.dp)
             .background(accent.copy(alpha = 0.13f))
             .padding(horizontal = 5.dp, vertical = 1.dp),
     ) {

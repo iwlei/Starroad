@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -86,6 +85,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.TextStyles
 import top.yukonga.miuix.kmp.utils.MiuixIndication
@@ -704,7 +704,6 @@ private fun FontOption(
     val accent = MiuixTheme.colorScheme.primary
     val pressedColor = GlassPopupDefaults.itemPressedColor()
     val interactionSource = remember { MutableInteractionSource() }
-    val shape = remember { RoundedCornerShape(GlassPopupDefaults.ItemPressRadius) }
     val indication = remember(pressedColor) {
         MiuixIndication(color = pressedColor.copy(alpha = 1f), pressAlpha = pressedColor.alpha)
     }
@@ -713,7 +712,7 @@ private fun FontOption(
             .fillMaxWidth()
             .heightIn(min = GlassPopupDefaults.ItemMinHeight)
             .padding(horizontal = GlassPopupDefaults.ItemPressInset)
-            .clip(shape)
+            .squircleClip(GlassPopupDefaults.ItemPressRadius)
             .combinedClickable(
                 enabled = enabled,
                 onClick = onClick,

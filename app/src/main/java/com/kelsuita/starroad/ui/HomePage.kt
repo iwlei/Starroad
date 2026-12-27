@@ -116,6 +116,7 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.glassPress
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -1173,7 +1174,7 @@ private fun HomeQuickEntryCard(
                 val (label, icon, accent) = homeQuickEntryMeta(entryId)
                 Column(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .squircleClip(12.dp)
                         .clickable { onSelect(entryId) }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1196,7 +1197,7 @@ private fun HomeQuickEntryCard(
             }
             Column(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .squircleClip(12.dp)
                     .clickable(onClick = onOpenAll)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
