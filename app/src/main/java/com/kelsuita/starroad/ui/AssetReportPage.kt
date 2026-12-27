@@ -411,43 +411,40 @@ internal fun AssetReportPage(
                     }
 
                     if (historyReversed.isNotEmpty()) {
-                        item(key = "asset_report_history_header") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = tr("asset_report.col_date"),
-                                    modifier = Modifier.weight(1f),
-                                    textAlign = TextAlign.Center,
-                                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                                Text(
-                                    text = tr("asset_report.col_change"),
-                                    modifier = Modifier.weight(1f),
-                                    textAlign = TextAlign.Center,
-                                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                                Text(
-                                    text = tr("accounts.net_assets"),
-                                    modifier = Modifier.weight(1f),
-                                    textAlign = TextAlign.Center,
-                                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                        }
-
                         item(key = "asset_report_history_card") {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 cornerRadius = AppCardRadius,
-                                insideMargin = PaddingValues(vertical = 4.dp),
+                                insideMargin = PaddingValues(vertical = 8.dp),
                             ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = tr("asset_report.col_date"),
+                                        modifier = Modifier.weight(1f),
+                                        textAlign = TextAlign.Center,
+                                        style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                    Text(
+                                        text = tr("asset_report.col_change"),
+                                        modifier = Modifier.weight(1f),
+                                        textAlign = TextAlign.Center,
+                                        style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                    Text(
+                                        text = tr("accounts.net_assets"),
+                                        modifier = Modifier.weight(1f),
+                                        textAlign = TextAlign.Center,
+                                        style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
                                 historyReversed.forEach { row ->
                                     val changeColor = when {
                                         row.changeCents > 0L -> incColor
