@@ -1091,11 +1091,9 @@ private fun PickerAccountRow(
         title = account.name,
         summary = sub.ifEmpty { null },
         startAction = {
-            ColoredSymbolBadge(
-                icon = if (account.type == 2) iconBankCard else iconWallet,
-                color = if (selected) MiuixTheme.colorScheme.primary else SettingsAccents.Blue,
+            AccountIconBadge(
+                account = account,
                 sizeDp = 32,
-                iconSizeDp = 17,
                 cornerDp = 9,
             )
         },

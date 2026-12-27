@@ -452,13 +452,7 @@ internal fun AccountsPage(
                             title = acc.name,
                             summary = summary,
                             startAction = {
-                                ColoredSymbolBadge(
-                                    icon = if (acc.type == 2) iconBankCard else iconWallet,
-                                    color = accountBadgeColor(acc.type),
-                                    sizeDp = 32,
-                                    iconSizeDp = 16,
-                                    cornerDp = 9,
-                                )
+                                AccountIconBadge(account = acc, sizeDp = 32, cornerDp = 9)
                             },
                             endActions = {
                                 Text(
@@ -513,13 +507,7 @@ internal fun AccountsPage(
                             title = acc.name,
                             summary = summary,
                             startAction = {
-                                ColoredSymbolBadge(
-                                    icon = if (acc.type == 2) iconBankCard else iconWallet,
-                                    color = accountBadgeColor(acc.type),
-                                    sizeDp = 32,
-                                    iconSizeDp = 16,
-                                    cornerDp = 9,
-                                )
+                                AccountIconBadge(account = acc, sizeDp = 32, cornerDp = 9)
                             },
                             endActions = {
                                 Text(
@@ -623,11 +611,9 @@ private fun AccountExpandableGroupCard(
                     title = account.name,
                     summary = summaryText,
                     startAction = {
-                        ColoredSymbolBadge(
-                            icon = if (account.type == 2) iconBankCard else iconWallet,
-                            color = accountBadgeColor(account.type),
+                        AccountIconBadge(
+                            account = account,
                             sizeDp = 34,
-                            iconSizeDp = 18,
                             cornerDp = 10,
                         )
                     },
@@ -764,17 +750,6 @@ private fun AccountsCoverCard(
             }
         }
     }
-}
-
-private fun accountBadgeColor(type: Int): Color = when (type) {
-    0 -> SettingsAccents.Green
-    1 -> SettingsAccents.Blue
-    2 -> SettingsAccents.Red
-    3 -> SettingsAccents.Teal
-    4 -> SettingsAccents.Orange
-    5 -> SettingsAccents.Purple
-    7 -> Color(0xFFE65100)
-    else -> SettingsAccents.Gray
 }
 
 private fun groupNameForType(type: Int): String = when (type) {
