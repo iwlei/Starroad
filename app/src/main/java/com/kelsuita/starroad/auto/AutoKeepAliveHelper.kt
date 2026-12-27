@@ -106,7 +106,7 @@ object AutoKeepAliveHelper {
             pendingReimburseAssetsCents = pendingBx,
         )
         val nowMs = System.currentTimeMillis()
-        val budgetItems = db.budgetDao().getAllItems().filter { it.isDeleted == 0 && it.bookId == currentBookId }
+        val budgetItems = db.budgetDao().getAllItems().filter { it.isHide == 0 && it.bookId == currentBookId }
         val defaultBudgetItem = budgetItems.firstOrNull { it.detailType == 0 && it.isDefault != 0 }
             ?: budgetItems.firstOrNull { it.detailType == 0 }
         val defaultBudget = defaultBudgetItem?.let { item ->
