@@ -306,6 +306,17 @@ internal fun AssetReportPage(
                                     style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
                                     color = MiuixTheme.colorScheme.onSurface,
                                 )
+                                SegmentedTypeRow(
+                                    tabs = listOf(tr("asset_report.period_month"), tr("asset_report.period_year")),
+                                    selectedIndex = if (prefs.balanceByYear) 1 else 0,
+                                    onSelect = { idx ->
+                                        val byYear = idx == 1
+                                        if (byYear != prefs.balanceByYear) {
+                                            selectedChartIndex = -1
+                                            updatePrefs(prefs.copy(balanceByYear = byYear))
+                                        }
+                                    },
+                                )
                                 if (chartPoints.isEmpty()) {
                                     Box(
                                         modifier = Modifier.fillMaxWidth().height(176.dp),
@@ -395,18 +406,6 @@ internal fun AssetReportPage(
                                         color = MiuixTheme.colorScheme.onSurface,
                                     )
                                 }
-
-                                SegmentedTypeRow(
-                                    tabs = listOf(tr("asset_report.period_month"), tr("asset_report.period_year")),
-                                    selectedIndex = if (prefs.balanceByYear) 1 else 0,
-                                    onSelect = { idx ->
-                                        val byYear = idx == 1
-                                        if (byYear != prefs.balanceByYear) {
-                                            selectedChartIndex = -1
-                                            updatePrefs(prefs.copy(balanceByYear = byYear))
-                                        }
-                                    },
-                                )
                             }
                         }
                     }
@@ -580,6 +579,12 @@ private fun AssetCompositionPieCard(
                 color = MiuixTheme.colorScheme.onSurface,
             )
 
+            SegmentedTypeRow(
+                tabs = listOf(tr("asset_report.by_account"), tr("asset_report.by_type")),
+                selectedIndex = if (byType) 1 else 0,
+                onSelect = { onByTypeChange(it == 1) },
+            )
+
             if (breakdown.slices.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxWidth().height(150.dp),
@@ -726,12 +731,6 @@ private fun AssetCompositionPieCard(
                     color = MiuixTheme.colorScheme.onSurface,
                 )
             }
-
-            SegmentedTypeRow(
-                tabs = listOf(tr("asset_report.by_account"), tr("asset_report.by_type")),
-                selectedIndex = if (byType) 1 else 0,
-                onSelect = { onByTypeChange(it == 1) },
-            )
         }
     }
 }
