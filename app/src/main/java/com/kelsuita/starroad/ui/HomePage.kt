@@ -406,6 +406,7 @@ internal fun HomePage(
                             HomeBookPill(
                                 name = currentBookName,
                                 backdrop = if (blurActive) contentBackdrop else null,
+                                floating = isScrolled,
                             )
                         }
                     },
@@ -851,6 +852,7 @@ internal fun HomePage(
                 HomeBookPill(
                     name = currentBookName,
                     backdrop = if (blurActive) contentBackdrop else null,
+                    floating = true,
                 )
             },
             onDismiss = { showBookPopup = false },

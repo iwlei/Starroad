@@ -1,6 +1,7 @@
 package com.kelsuita.starroad.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +48,7 @@ import com.kelsuita.starroad.data.tr
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
@@ -76,57 +78,76 @@ internal fun HomeBookPill(
     name: String,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
+    floating: Boolean = true,
 ) {
     val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val chevronColor = MiuixTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.46f else 0.42f)
     val pillShape = remember { GlassShape(20.dp) }
-    Row(
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .heightIn(min = 40.dp)
-            .glassPanel(
-                backdrop = backdrop,
-                shape = pillShape,
-                style = GlassDefaults.Style,
-                material = GlassTopAppBarDefaults.buttonMaterial(),
-                stroke = GlassTopAppBarDefaults.buttonStroke(),
-                shadow = GlassShadows.Float,
-                shading = false,
-                fallback = Modifier
-                    .clip(CircleShape)
-                    .background(GlassTopAppBarDefaults.buttonFill()),
-            )
-            .padding(start = 13.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+    // Mirror GlassIconButton inside GlassTopAppBar: transparent at rest, glass material fades in on scroll.
+    val materialProgress = animateFloatAsState(
+        targetValue = if (floating) 1f else 0f,
+        animationSpec = GlassMotion.topBarButtonFloat(),
+        label = "homeBookPillMaterial",
+    )
+    Box(
+        modifier = modifier.heightIn(min = 40.dp),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        ColoredSymbolBadge(
-            icon = iconBook,
-            color = MiuixTheme.colorScheme.primary,
-            sizeDp = 18,
-            iconSizeDp = 11,
-            cornerDp = 5,
-            tint = MiuixTheme.colorScheme.onPrimary,
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = materialProgress.value }
+                .glassPanel(
+                    backdrop = backdrop,
+                    shape = pillShape,
+                    style = GlassDefaults.Style,
+                    material = GlassTopAppBarDefaults.buttonMaterial(),
+                    stroke = if (backdrop == null) null else GlassTopAppBarDefaults.buttonStroke(),
+                    shadow = GlassShadows.Regular,
+                    shading = false,
+                    fallback = if (backdrop == null) {
+                        Modifier.clip(pillShape)
+                    } else {
+                        Modifier
+                            .clip(pillShape)
+                            .background(GlassTopAppBarDefaults.buttonFill())
+                    },
+                ),
         )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = name,
-            style = MiuixTheme.textStyles.body2.copy(
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.Medium,
-            ),
-            color = MiuixTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 180.dp),
-        )
-        Spacer(modifier = Modifier.width(2.dp))
-        Icon(
-            painter = rememberSymbolPainter(MiuixIcons.Symbol.ExpandList),
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-            tint = chevronColor,
-        )
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 13.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+        ) {
+            ColoredSymbolBadge(
+                icon = iconBook,
+                color = MiuixTheme.colorScheme.primary,
+                sizeDp = 18,
+                iconSizeDp = 11,
+                cornerDp = 5,
+                tint = MiuixTheme.colorScheme.onPrimary,
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = name,
+                style = MiuixTheme.textStyles.body2.copy(
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 180.dp),
+            )
+            Spacer(modifier = Modifier.width(2.dp))
+            Icon(
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.ExpandList),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = chevronColor,
+            )
+        }
     }
 }
 
