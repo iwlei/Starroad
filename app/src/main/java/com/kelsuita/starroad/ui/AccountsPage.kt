@@ -120,6 +120,7 @@ internal fun AccountsPage(
     onToggleAmountsHidden: () -> Unit,
     onSetGroupClosed: (Long, Boolean) -> Unit,
     onOpenAddAccount: () -> Unit,
+    onOpenAssetReport: () -> Unit = {},
     onOpenSortAccounts: () -> Unit,
     onOpenAccountDetail: (Long) -> Unit,
     contentPadding: PaddingValues,
@@ -143,7 +144,6 @@ internal fun AccountsPage(
     var showMoreMenu by remember { mutableStateOf(false) }
     var showSearchSheet by remember { mutableStateOf(false) }
     var showHiddenSheet by remember { mutableStateOf(false) }
-    var showAssetTrendSheet by remember { mutableStateOf(false) }
     val searchState = rememberTextFieldState()
     val moreAnchor = rememberGlassPopupAnchor()
 
@@ -177,10 +177,15 @@ internal fun AccountsPage(
         listOf(
             DropdownEntry(
                 listOf(
-                    DropdownItem(text = tr("account.title_new"), onClick = onOpenAddAccount),
-                    DropdownItem(text = tr("accounts.menu.asset_trend"), onClick = { showAssetTrendSheet = true }),
-                    DropdownItem(text = tr("account.sort.title"), onClick = onOpenSortAccounts),
+                    DropdownItem(
+                        text = tr("accounts.menu.search"),
+                        onClick = {
+                            searchState.setTextAndPlaceCursorAtEnd("")
+                            showSearchSheet = true
+                        },
+                    ),
                     DropdownItem(text = tr("accounts.menu.hidden"), onClick = { showHiddenSheet = true }),
+                    DropdownItem(text = tr("account.sort.title"), onClick = onOpenSortAccounts),
                     DropdownItem(text = tr("accounts.menu.expand_toggle"), onClick = ::toggleAllGroups),
                 ),
             ),
@@ -203,12 +208,15 @@ internal fun AccountsPage(
                     scrollBehavior = scrollBehavior,
                     actions = {
                         TopBarIconButton(
-                            onClick = {
-                                searchState.setTextAndPlaceCursorAtEnd("")
-                                showSearchSheet = true
-                            },
-                            icon = iconSearch,
-                            contentDescription = tr("accounts.menu.search"),
+                            onClick = onOpenAddAccount,
+                            icon = iconAdd,
+                            contentDescription = tr("account.title_new"),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        TopBarIconButton(
+                            onClick = onOpenAssetReport,
+                            icon = iconChart,
+                            contentDescription = tr("asset_report.title"),
                         )
                         Spacer(Modifier.width(8.dp))
                         val isTopBarGlass = LocalTopBarGlass.current
@@ -388,126 +396,6 @@ internal fun AccountsPage(
                 backdrop = pageBackdrop,
                 collapseOnSelection = true,
             )
-        }
-    }
-
-    AppBottomSheet(
-        show = showAssetTrendSheet,
-        title = tr("accounts.trend.title"),
-        onDismissRequest = { showAssetTrendSheet = false },
-    ) { p ->
-        var trendMode by remember { mutableIntStateOf(0) } // 0 net, 1 assets, 2 liabilities, 3 account
-        var trendAccountId by remember { mutableLongStateOf(0L) }
-        val baseCode = currencies[baseCurrencyId]?.code ?: "CNY"
-        val triple = remember(accounts, balances, currencies, baseCurrencyId, netAssets.netAssetsCents, allDetails) {
-            AccountExtrasStore.computeAssetsLiabilitiesMonthlyTrend(
-                accounts = accounts,
-                balances = balances,
-                currencies = currencies,
-                baseCurrencyId = baseCurrencyId,
-                allDetails = allDetails,
-                months = 12,
-            )
-        }
-        val activeAccounts = remember(accounts) { accounts.filter { it.isDeleted == 0 } }
-        val selectedTrendAccount = activeAccounts.firstOrNull { it.id == trendAccountId }
-        val points = remember(trendMode, trendAccountId, triple, allDetails, balances, currencies, baseCurrencyId) {
-            when (trendMode) {
-                1 -> triple.first
-                2 -> triple.second
-                3 -> {
-                    if (trendAccountId <= 0L) {
-                        emptyList()
-                    } else {
-                        val acc = activeAccounts.firstOrNull { it.id == trendAccountId }
-                        val accRate = currencies[acc?.currencyId ?: 0]?.rate?.takeIf { it > 0.0 } ?: 1.0
-                        val baseRate = currencies[baseCurrencyId]?.rate?.takeIf { it > 0.0 } ?: 1.0
-                        AccountExtrasStore.computeAccountMonthlyTrend(
-                            accountId = trendAccountId,
-                            currentBalanceCents = balances[trendAccountId] ?: 0L,
-                            allDetails = allDetails,
-                            months = 12,
-                        ).map { (label, v) -> label to Money.convert(v, accRate, baseRate) }
-                    }
-                }
-                else -> triple.third
-            }
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = p.calculateTopPadding() + 8.dp, bottom = p.calculateBottomPadding() + 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(
-                    0 to tr("accounts.trend.net"),
-                    1 to tr("accounts.trend.assets"),
-                    2 to tr("accounts.trend.liabilities"),
-                    3 to tr("accounts.trend.account"),
-                ).forEach { (mode, label) ->
-                    ActionCapsule(
-                        label = label,
-                        selected = trendMode == mode,
-                        onClick = {
-                            trendMode = mode
-                            if (mode == 3 && trendAccountId == 0L) {
-                                trendAccountId = activeAccounts.firstOrNull()?.id ?: 0L
-                            }
-                        },
-                    )
-                }
-            }
-            if (trendMode == 3 && activeAccounts.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    activeAccounts.forEach { acc ->
-                        ActionCapsule(
-                            label = acc.name,
-                            selected = trendAccountId == acc.id,
-                            onClick = { trendAccountId = acc.id },
-                        )
-                    }
-                }
-            }
-            if (points.isEmpty()) {
-                Text(
-                    text = tr("accounts.trend.empty"),
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(vertical = 24.dp),
-                )
-            } else {
-                BalanceTrendLineChart(
-                    points = points,
-                    lineColor = when (trendMode) {
-                        2 -> SettingsAccents.Red
-                        else -> MiuixTheme.colorScheme.primary
-                    },
-                    modifier = Modifier.fillMaxWidth().height(220.dp),
-                )
-                val latest = points.lastOrNull()?.second ?: 0L
-                val summary = when (trendMode) {
-                    1 -> tr("accounts.trend.assets_summary", Money.format(latest, baseCode, hidden = amountsHidden))
-                    2 -> tr("accounts.trend.liabilities_summary", Money.format(latest, baseCode, hidden = amountsHidden))
-                    3 -> tr(
-                        "accounts.trend.account_summary",
-                        selectedTrendAccount?.name.orEmpty(),
-                        Money.format(latest, baseCode, hidden = amountsHidden),
-                    )
-                    else -> tr("accounts.trend.net_summary", Money.format(latest, baseCode, hidden = amountsHidden))
-                }
-                Text(
-                    text = summary,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
         }
     }
 

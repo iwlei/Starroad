@@ -74,6 +74,7 @@ import com.kelsuita.starroad.ui.AccountDetailPage
 import com.kelsuita.starroad.ui.AccountEditPage
 import com.kelsuita.starroad.ui.AccountSortPage
 import com.kelsuita.starroad.ui.AccountsPage
+import com.kelsuita.starroad.ui.AssetReportPage
 import com.kelsuita.starroad.ui.BookPickerSheet
 import com.kelsuita.starroad.ui.BudgetEditPage
 import com.kelsuita.starroad.ui.BudgetListPage
@@ -213,6 +214,7 @@ internal sealed interface StarroadRoute : NavKey {
         val fromDetailId: Long? = null,
     ) : StarroadRoute
     @Serializable data object Calendar : StarroadRoute
+    @Serializable data object AssetReport : StarroadRoute
     @Serializable data object AccountSort : StarroadRoute
     @Serializable data class AccountDetail(val accountId: Long) : StarroadRoute
     @Serializable data class AccountEdit(val accountId: Long? = null) : StarroadRoute
@@ -912,6 +914,7 @@ internal fun StarroadApp(
                                             }
                                         },
                                         onOpenAddAccount = { pushRoute(StarroadRoute.AccountEdit(null)) },
+                                        onOpenAssetReport = { pushRoute(StarroadRoute.AssetReport) },
                                         onOpenSortAccounts = { pushRoute(StarroadRoute.AccountSort) },
                                         onOpenAccountDetail = { id -> pushRoute(StarroadRoute.AccountDetail(id)) },
                                         contentPadding = shellPadding,
@@ -1509,6 +1512,20 @@ internal fun StarroadApp(
                             masterRepo = masterDataRepository,
                             onBack = { backStack.removeLastOrNull() },
                             onShowNotice = ::showNotice,
+                        )
+                    }
+
+                    entry<StarroadRoute.AssetReport>(swipeDismiss = swipeDismissDir) {
+                        AssetReportPage(
+                            accounts = accounts,
+                            allDetails = allDetails,
+                            balances = balances,
+                            currencies = currencies,
+                            baseCurrencyId = currentBook?.currencyId ?: 0,
+                            netAssets = netAssets,
+                            pendingReimburseAssetsCents = pendingReimburseAssets,
+                            amountsHidden = appearance.amountsHidden,
+                            onBack = { backStack.removeLastOrNull() },
                         )
                     }
 

@@ -28,6 +28,16 @@ data class AccountBalanceAlertConfig(
     val maxBalanceCents: Long? = null,
 )
 
+@Serializable
+data class AssetReportPrefs(
+    val showAssetsPie: Boolean = true,
+    val showDebtPie: Boolean = true,
+    val pieItemCount: Int = 6,
+    val assetsByType: Boolean = false,
+    val debtByType: Boolean = false,
+    val balanceByYear: Boolean = false,
+)
+
 /**
  * Local persistence for per-account credit annual-fee tracking and balance threshold alerts,
  * plus pure 12-month balance & net-assets historical trend calculators.
@@ -36,6 +46,7 @@ object AccountExtrasStore {
     private const val PREFS = "starroad_account_extras_prefs"
     private const val KEY_FEE_PREFIX = "credit_fee_"
     private const val KEY_ALERT_PREFIX = "balance_alert_"
+    private const val KEY_ASSET_REPORT_PREFS = "asset_report_prefs"
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun prefs(ctx: Context) =
@@ -57,6 +68,15 @@ object AccountExtrasStore {
 
     fun saveBalanceAlert(ctx: Context, accountId: Long, config: AccountBalanceAlertConfig) {
         prefs(ctx).edit { putString("$KEY_ALERT_PREFIX$accountId", json.encodeToString(config)) }
+    }
+
+    fun loadAssetReportPrefs(ctx: Context): AssetReportPrefs {
+        val raw = prefs(ctx).getString(KEY_ASSET_REPORT_PREFS, null) ?: return AssetReportPrefs()
+        return runCatching { json.decodeFromString<AssetReportPrefs>(raw) }.getOrDefault(AssetReportPrefs())
+    }
+
+    fun saveAssetReportPrefs(ctx: Context, config: AssetReportPrefs) {
+        prefs(ctx).edit { putString(KEY_ASSET_REPORT_PREFS, json.encodeToString(config)) }
     }
 
     fun exportAll(ctx: Context): Map<String, String> =
