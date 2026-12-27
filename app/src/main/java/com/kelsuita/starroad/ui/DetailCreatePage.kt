@@ -840,31 +840,42 @@ internal fun DetailCreatePage(
                                     showCategoryPicker = true
                                 },
                             ) {
-                                ColoredSymbolBadge(
-                                    icon = CategoryIcons.resolve(
-                                        selectedSmall?.icon,
-                                        selectedSmall?.name,
-                                        selectedBig?.name,
-                                        detailType,
-                                    ),
-                                    color = if (isMutedLive) {
-                                        MiuixTheme.colorScheme.surfaceContainerHigh
-                                    } else if (selectedSmall != null) {
-                                        categoryBadgeColor(selectedSmall.tint)
-                                    } else {
-                                        when (detailType) {
-                                            0 -> expenseColor()
-                                            1 -> incomeColor()
-                                            2 -> SettingsAccents.Blue
-                                            3 -> SettingsAccents.Orange
-                                            else -> SettingsAccents.Gray
-                                        }
-                                    },
-                                    tint = if (isMutedLive) MiuixTheme.colorScheme.onSurfaceVariantSummary else Color.White,
-                                    sizeDp = 38,
-                                    iconSizeDp = 20,
-                                    cornerDp = 11,
-                                )
+                                if (!isMutedLive && selectedSmall != null) {
+                                    CategoryIconBadge(
+                                        icon = selectedSmall.icon,
+                                        name = selectedSmall.name,
+                                        bigName = selectedBig?.name,
+                                        detailType = detailType,
+                                        tint = selectedSmall.tint,
+                                        sizeDp = 38,
+                                        iconSizeDp = 20,
+                                        cornerDp = 11,
+                                    )
+                                } else {
+                                    ColoredSymbolBadge(
+                                        icon = CategoryIcons.resolve(
+                                            selectedSmall?.icon,
+                                            selectedSmall?.name,
+                                            selectedBig?.name,
+                                            detailType,
+                                        ),
+                                        color = if (isMutedLive) {
+                                            MiuixTheme.colorScheme.surfaceContainerHigh
+                                        } else {
+                                            when (detailType) {
+                                                0 -> expenseColor()
+                                                1 -> incomeColor()
+                                                2 -> SettingsAccents.Blue
+                                                3 -> SettingsAccents.Orange
+                                                else -> SettingsAccents.Gray
+                                            }
+                                        },
+                                        tint = if (isMutedLive) MiuixTheme.colorScheme.onSurfaceVariantSummary else Color.White,
+                                        sizeDp = 38,
+                                        iconSizeDp = 20,
+                                        cornerDp = 11,
+                                    )
+                                }
                                 Text(
                                     text = selectedSmall?.name ?: if (detailType in 0..1) {
                                         tr("detail.error.missing_category")
@@ -1559,7 +1570,13 @@ internal fun DetailCreatePage(
         onCreateMember = { name ->
             val repo = masterRepo ?: return@DetailMemberPickerSheet
             scope.launch {
-                val id = repo.saveMember(MemberEntity(bookId = currentBook?.id ?: 1L, name = name))
+                val id = repo.saveMember(
+                    MemberEntity(
+                        bookId = currentBook?.id ?: 1L,
+                        name = name,
+                        icon = MemberAvatarRegistry.randomCode(),
+                    ),
+                )
                 if (id > 0L) {
                     selectedMemberId = id
                     memberSplits = emptyList()

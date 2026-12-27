@@ -568,9 +568,12 @@ private fun CategoryPickerRow(
         title = small.name,
         summary = bigName,
         startAction = {
-            ColoredSymbolBadge(
-                icon = CategoryIcons.resolve(small.icon, small.name, bigName, small.detailType),
-                color = categoryBadgeColor(small.tint),
+            CategoryIconBadge(
+                icon = small.icon,
+                name = small.name,
+                bigName = bigName,
+                detailType = small.detailType,
+                tint = small.tint,
                 sizeDp = 32,
                 iconSizeDp = 17,
                 cornerDp = 9,
