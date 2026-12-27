@@ -66,6 +66,7 @@ data class HomeCustomConfig(
     val showReportSummary: Boolean = false,
     val hideBudgetMore: Boolean = false,
     val coverClickToBook: Boolean = false,
+    val etaBookPicker: Boolean = false,
     val moduleOrder: List<String> = HomeModuleIds.defaultOrder,
     val quickEntries: List<String> = HomeQuickEntryIds.defaultEntries,
 )

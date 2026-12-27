@@ -671,6 +671,11 @@ internal fun CustomHomeSettingsPage(
 
                     CardSection(tr("custom_home.section_behavior")) {
                         Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                            SwitchPreference(
+                                title = tr("custom_home.eta_book_picker"),
+                                checked = home.etaBookPicker,
+                                onCheckedChange = { updateHome { copy(etaBookPicker = it) } },
+                            )
                             AppDropdownPreference(
                                 title = tr("custom_home.recent_count"),
                                 items = countLabels,

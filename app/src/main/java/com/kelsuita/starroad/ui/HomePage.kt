@@ -146,6 +146,7 @@ internal fun HomePage(
     hideSystemDetails: Boolean = true,
     onCoverClick: () -> Unit = {},
     onToggleAmountsHidden: () -> Unit,
+    onOpenBookPicker: () -> Unit = {},
     onSelectBook: (BookEntity) -> Unit = {},
     onOpenSearch: () -> Unit,
     onOpenCalendar: () -> Unit,
@@ -192,8 +193,16 @@ internal fun HomePage(
     val bookPickerScope = rememberCoroutineScope()
     val currentBookId = currentBook?.id ?: 0L
     val currentBookName = currentBook?.name ?: tr("common.default_book")
+    val etaBookPickerEnabled = homeConfig.etaBookPicker
+    LaunchedEffect(etaBookPickerEnabled) {
+        if (!etaBookPickerEnabled) {
+            showBookPopup = false
+            showBookSheet = false
+            pendingBookId = null
+        }
+    }
     val triggerBookPicker: () -> Unit = {
-        if (books.isNotEmpty()) {
+        if (etaBookPickerEnabled && books.isNotEmpty()) {
             if (books.size <= HOME_BOOK_POPUP_LIMIT) {
                 showBookPopup = true
             } else {
@@ -202,7 +211,7 @@ internal fun HomePage(
         }
     }
     val confirmBookPick: (BookEntity) -> Unit = { book ->
-        if (pendingBookId == null) {
+        if (etaBookPickerEnabled && pendingBookId == null) {
             pendingBookId = book.id
             bookPickerScope.launch {
                 try {
@@ -354,7 +363,10 @@ internal fun HomePage(
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (blurActive) Modifier.layerBackdrop(pageBackdrop) else Modifier),
+                .then(
+                    if (blurActive && etaBookPickerEnabled) Modifier.layerBackdrop(pageBackdrop)
+                    else Modifier,
+                ),
             containerColor = pageBackground,
             floatingActionButtonPosition = when (fabPosition) {
                 1 -> FabPosition.Center
@@ -378,35 +390,47 @@ internal fun HomePage(
             },
             topBar = {
                 StarroadTopAppBar(
-                    title = "",
-                    expandable = false,
-                    forceCompact = true,
+                    title = if (etaBookPickerEnabled) "" else currentBookName,
+                    expandable = !etaBookPickerEnabled,
+                    forceCompact = etaBookPickerEnabled,
                     glass = blurActive,
                     pageBackground = pageBackground,
-                    backdrop = if (blurActive) contentBackdrop else null,
+                    backdrop = if (etaBookPickerEnabled) {
+                        if (blurActive) contentBackdrop else null
+                    } else {
+                        pageBackdrop
+                    },
                     isContentScrolled = isScrolled,
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
-                        Box(
-                            modifier = Modifier
-                                .glassPopupAnchor(
-                                    anchor = bookPopupAnchor,
-                                    cornerRadius = 20.dp,
-                                    floating = false,
+                        if (etaBookPickerEnabled) {
+                            Box(
+                                modifier = Modifier
+                                    .glassPopupAnchor(
+                                        anchor = bookPopupAnchor,
+                                        cornerRadius = 20.dp,
+                                        floating = false,
+                                    )
+                                    .glassPress(bookPillInteraction, enabled = true)
+                                    .clickable(
+                                        interactionSource = bookPillInteraction,
+                                        indication = null,
+                                        role = Role.Button,
+                                        onClick = triggerBookPicker,
+                                    )
+                                    .semantics { contentDescription = tr("picker.book.title") },
+                            ) {
+                                HomeBookPill(
+                                    name = currentBookName,
+                                    backdrop = if (blurActive) contentBackdrop else null,
+                                    floating = isScrolled,
                                 )
-                                .glassPress(bookPillInteraction, enabled = true)
-                                .clickable(
-                                    interactionSource = bookPillInteraction,
-                                    indication = null,
-                                    role = Role.Button,
-                                    onClick = triggerBookPicker,
-                                )
-                                .semantics { contentDescription = tr("picker.book.title") },
-                        ) {
-                            HomeBookPill(
-                                name = currentBookName,
-                                backdrop = if (blurActive) contentBackdrop else null,
-                                floating = isScrolled,
+                            }
+                        } else {
+                            TopBarIconButton(
+                                onClick = onOpenBookPicker,
+                                icon = iconBook,
+                                contentDescription = tr("picker.book.title"),
                             )
                         }
                     },
@@ -423,7 +447,13 @@ internal fun HomePage(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (blurActive) Modifier.layerBackdrop(contentBackdrop) else Modifier),
+                    .then(
+                        when {
+                            !blurActive -> Modifier
+                            etaBookPickerEnabled -> Modifier.layerBackdrop(contentBackdrop)
+                            else -> Modifier.layerBackdrop(pageBackdrop)
+                        },
+                    ),
             ) {
                 CenteredContentBox {
                     PullToRefresh(
@@ -842,7 +872,7 @@ internal fun HomePage(
             }
         }
         HomeBookPopup(
-            show = showBookPopup,
+            show = showBookPopup && etaBookPickerEnabled,
             books = books,
             currentBookId = currentBookId,
             pendingBookId = pendingBookId,
@@ -861,7 +891,7 @@ internal fun HomePage(
     }
 
     HomeBookPickerSheet(
-        show = showBookSheet,
+        show = showBookSheet && etaBookPickerEnabled,
         books = books,
         currentBookId = currentBookId,
         pendingBookId = pendingBookId,

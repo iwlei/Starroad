@@ -319,6 +319,7 @@ internal fun StarroadApp(
     var isNavigatingTab by remember { mutableStateOf(false) }
     var navJob by remember { mutableStateOf<Job?>(null) }
     var navBarInteracting by remember { mutableStateOf(false) }
+    var showHomeBookPicker by remember { mutableStateOf(false) }
     var devTapCount by remember { mutableIntStateOf(0) }
     val updateState by AppUpdates.state.collectAsState()
     val updateDownload by AppUpdates.download.collectAsState()
@@ -780,6 +781,7 @@ internal fun StarroadApp(
                                             }
                                         },
                                         onToggleAmountsHidden = onToggleAmountsHidden,
+                                        onOpenBookPicker = { showHomeBookPicker = true },
                                         onSelectBook = { target ->
                                             scope.launch { detailRepository.switchCurrentBook(target.id) }
                                         },
@@ -1530,6 +1532,17 @@ internal fun StarroadApp(
                 }
             }
 
+            BookPickerSheet(
+                show = showHomeBookPicker,
+                books = books,
+                currentBookId = effectiveBookId,
+                onSelect = { target ->
+                    showHomeBookPicker = false
+                    scope.launch { detailRepository.switchCurrentBook(target.id) }
+                },
+                onDismiss = { showHomeBookPicker = false },
+            )
+
             UpdateAvailableDialog(
                 release = updateDialogRelease,
                 download = updateDownload,
@@ -1585,7 +1598,7 @@ internal fun StarroadApp(
             )
         }
 
-        val backDialogsOpen = updateDialogRelease != null || quickSyncConflict != null
+        val backDialogsOpen = showHomeBookPicker || updateDialogRelease != null || quickSyncConflict != null
         if (android.os.Build.VERSION.SDK_INT >= 34 && appearance.predictiveBackEnabled && appearance.predictiveBackFix && activity != null) {
             com.kelsuita.starroad.ui.StarroadBackPreview(
                 activity = activity,
