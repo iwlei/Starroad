@@ -853,9 +853,11 @@ internal fun DetailCreatePage(
                                         categoryBadgeColor(selectedSmall.tint)
                                     } else {
                                         when (detailType) {
+                                            0 -> expenseColor()
+                                            1 -> incomeColor()
                                             2 -> SettingsAccents.Blue
                                             3 -> SettingsAccents.Orange
-                                            else -> SettingsAccents.Red
+                                            else -> SettingsAccents.Gray
                                         }
                                     },
                                     tint = if (isMutedLive) MiuixTheme.colorScheme.onSurfaceVariantSummary else Color.White,

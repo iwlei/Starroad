@@ -916,7 +916,7 @@ internal fun DetailListStylePage(
                                 summary = previewSubParts.joinToString(if (style.remarkSingleLine) "\n" else " · "),
                                 startAction = {
                                     Box {
-                                        ColoredSymbolBadge(CategoryIcons.utensils, SettingsAccents.Red, 34, 18, 10)
+                                        ColoredSymbolBadge(CategoryIcons.utensils, expenseColor(), 34, 18, 10)
                                         if (style.showCheckState) {
                                             Box(
                                                 Modifier

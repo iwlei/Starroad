@@ -1185,8 +1185,8 @@ internal fun DetailListRow(
     }
 
     val badgeColor = when (detail.detailType) {
-        0 -> SettingsAccents.Red
-        1 -> SettingsAccents.Green
+        0 -> expenseColor()
+        1 -> incomeColor()
         2 -> SettingsAccents.Blue
         3 -> SettingsAccents.Orange
         else -> SettingsAccents.Gray
