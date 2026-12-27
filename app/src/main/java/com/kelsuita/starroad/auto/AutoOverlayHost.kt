@@ -16,12 +16,10 @@ import androidx.activity.ComponentDialog
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
@@ -40,13 +38,10 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.kelsuita.starroad.data.PreferencesStore
 import com.kelsuita.starroad.data.db.StarroadDatabase
-import com.kelsuita.starroad.ui.LocalBlurActive
 import com.kelsuita.starroad.ui.LocalModalBackdrop
 import com.kelsuita.starroad.ui.LocalOverlaySheetNoDim
+import com.kelsuita.starroad.ui.StarroadThemeHost
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.theme.ColorSchemeMode
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.utils.WindowNavigationEventScope
 
 internal data class AutoConfirmPayload(
@@ -171,18 +166,12 @@ internal class AutoOverlayHost(private val serviceContext: Context) {
                     setViewTreeViewModelStoreOwner(owner)
                     setViewTreeOnBackPressedDispatcherOwner(owner)
                     setContent {
-                        val dark = when (appearance.themeMode) {
-                            1 -> true
-                            2 -> false
-                            else -> isSystemInDarkTheme()
-                        }
-                        val controller = remember(dark) {
-                            ThemeController(colorSchemeMode = if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light)
-                        }
-                        MiuixTheme(controller = controller) {
+                        StarroadThemeHost(
+                            appearance = appearance,
+                            forceBlurOff = true,
+                        ) { _, _ ->
                             CompositionLocalProvider(
                                 LocalNavigationEventDispatcherOwner provides dialog,
-                                LocalBlurActive provides false,
                                 LocalModalBackdrop provides null,
                                 LocalOverlaySheetNoDim provides true,
                             ) {

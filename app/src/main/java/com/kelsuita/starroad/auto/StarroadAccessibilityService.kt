@@ -11,6 +11,7 @@ import com.kelsuita.starroad.auto.vector.CategoryVectorEngine
 import com.kelsuita.starroad.auto.vector.VectorConfig
 import com.kelsuita.starroad.data.db.CategoryVectorEntity
 import com.kelsuita.starroad.data.db.StarroadDatabase
+import com.kelsuita.starroad.data.tr
 import com.kelsuita.starroad.data.db.TagEntity
 import com.kelsuita.starroad.data.repo.DetailRepository
 import com.kelsuita.starroad.data.repo.SaveDetailResult
@@ -390,7 +391,7 @@ class StarroadAccessibilityService : AccessibilityService() {
                     if (nowMs - lastDuplicateToastTime > 3_000L) {
                         lastDuplicateToastTime = nowMs
                         mainHandler.post {
-                            Toast.makeText(applicationContext, "该笔账单已记录", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(applicationContext, tr("auto.duplicate_recorded"), Toast.LENGTH_SHORT).show()
                         }
                     }
                     return

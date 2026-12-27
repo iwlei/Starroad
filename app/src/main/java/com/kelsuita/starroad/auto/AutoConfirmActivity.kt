@@ -4,7 +4,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,7 +18,6 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,6 +77,8 @@ import com.kelsuita.starroad.domain.DetailForm
 import com.kelsuita.starroad.domain.Money
 import com.kelsuita.starroad.ui.AccountPickerSheet
 import com.kelsuita.starroad.ui.ActionCapsule
+import com.kelsuita.starroad.ui.AppBackHandler
+import com.kelsuita.starroad.ui.AppBottomSheet
 import com.kelsuita.starroad.ui.AppCardRadius
 import com.kelsuita.starroad.ui.BookPickerSheet
 import com.kelsuita.starroad.ui.Card
@@ -86,12 +86,12 @@ import com.kelsuita.starroad.ui.CategoryIcons
 import com.kelsuita.starroad.ui.CategoryPickerSheet
 import com.kelsuita.starroad.ui.ColoredSymbolBadge
 import com.kelsuita.starroad.ui.DateTimePickerSheet
-import com.kelsuita.starroad.ui.LocalBlurActive
 import com.kelsuita.starroad.ui.LocalModalBackdrop
 import com.kelsuita.starroad.ui.SegmentedTypeRow
 import com.kelsuita.starroad.ui.SettingsAccents
 import com.kelsuita.starroad.ui.SheetTextField
 import com.kelsuita.starroad.ui.SimpleItemPickerSheet
+import com.kelsuita.starroad.ui.StarroadThemeHost
 import com.kelsuita.starroad.ui.expenseColor
 import com.kelsuita.starroad.ui.iconBankCard
 import com.kelsuita.starroad.ui.iconBook
@@ -114,12 +114,9 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.QuickNotes
-import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.squircle.absoluteSquircleSurface
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.ThemeController
 
 /**
  * Translucent host Activity presenting [AutoConfirmSheetHost] when launched directly, sharing the
@@ -162,17 +159,11 @@ class AutoConfirmActivity : ComponentActivity() {
         val database = StarroadDatabase.getInstance(this)
 
         setContent {
-            val dark = when (appearance.themeMode) {
-                1 -> true
-                2 -> false
-                else -> isSystemInDarkTheme()
-            }
-            val controller = remember(dark) {
-                ThemeController(colorSchemeMode = if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light)
-            }
-            MiuixTheme(controller = controller) {
+            StarroadThemeHost(
+                appearance = appearance,
+                forceBlurOff = true,
+            ) { _, _ ->
                 CompositionLocalProvider(
-                    LocalBlurActive provides false,
                     LocalModalBackdrop provides null,
                 ) {
                     Scaffold(
@@ -402,7 +393,7 @@ internal fun AutoConfirmSheetHost(
         }
     }
 
-    BackHandler(enabled = hasNestedPickerOpen()) {
+    AppBackHandler(enabled = hasNestedPickerOpen()) {
         dismissNestedPickers()
     }
 
@@ -593,7 +584,7 @@ internal fun AutoConfirmSheetHost(
                         .background(MiuixTheme.colorScheme.onSurfaceVariantActions.copy(alpha = 0.35f)),
                 )
                 Text(
-                    text = "轻触或上滑重新展开记账面板",
+                    text = tr("auto.collapsed_hint"),
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
@@ -603,11 +594,11 @@ internal fun AutoConfirmSheetHost(
 
     val sheetTitle = if (ruleName.isNotBlank()) ruleName else tr("more.auto_accounting")
 
-    // Official Miuix OverlayBottomSheet — always kept composed so enter/exit animations & onDismissFinished complete!
-    OverlayBottomSheet(
+    // Shared AppBottomSheet — respects LocalOverlaySheetNoDim (transparent in floating host,
+    // default Miuix windowDimming in AutoConfirmActivity) and always stays composed in tree.
+    AppBottomSheet(
         show = showSheet,
         title = sheetTitle,
-        dimColor = if (enableCollapseBar) Color.Transparent else Color.Black.copy(alpha = 0.35f),
         startAction = {
             IconButton(onClick = { requestClose() }) {
                 Icon(iconClose, tr("common.close"), tint = MiuixTheme.colorScheme.onSurface)
@@ -641,7 +632,7 @@ internal fun AutoConfirmSheetHost(
                 SheetDismissAction.CLOSE -> onClose()
             }
         },
-    ) {
+    ) { _ ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()

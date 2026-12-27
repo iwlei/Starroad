@@ -923,6 +923,8 @@
   "auto.repeat_edit": "重复账单弹出编辑",
   "auto.repeat_edit_summary": "开启后命中已记录账单时弹出编辑窗口；关闭则仅 Toast 提示",
   "auto.repeat_banner": "该笔账单已记录，保存将更新原记录",
+  "auto.collapsed_hint": "轻触或上滑重新展开记账面板",
+  "auto.duplicate_recorded": "该笔账单已记录",
   "auto.node_log": "开启节点抓取日志",
   "auto.node_log_summary": "记录规则命中、防重拦截与向量预测过程",
   "auto.logs_view": "运行日志与节点快照",

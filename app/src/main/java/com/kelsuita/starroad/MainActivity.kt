@@ -1,6 +1,5 @@
 package com.kelsuita.starroad
 
-import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -9,7 +8,6 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -19,10 +17,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -30,9 +26,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowInsetsControllerCompat
@@ -40,13 +33,9 @@ import com.kelsuita.starroad.data.AppLock
 import com.kelsuita.starroad.data.AppLockSettings
 import com.kelsuita.starroad.data.AppUpdates
 import com.kelsuita.starroad.data.Biometrics
-import com.kelsuita.starroad.data.CustomFontManager
 import com.kelsuita.starroad.data.FontDownloads
 import com.kelsuita.starroad.data.ImageStorageCleaner
-import com.kelsuita.starroad.data.KEY_COLOR_VALUES
 import com.kelsuita.starroad.data.UpdateNotifications
-import com.kelsuita.starroad.data.normalizeUiScale
-import com.kelsuita.starroad.data.withMonet
 import com.kelsuita.starroad.sync.ChinaHolidayService
 import com.kelsuita.starroad.sync.CurrencyRateService
 import com.kelsuita.starroad.sync.LocalBackupService
@@ -58,39 +47,9 @@ import com.kelsuita.starroad.sync.ReminderScheduler
 import com.kelsuita.starroad.sync.WebDavBackup
 import com.kelsuita.starroad.sync.WebDavBackupScheduler
 import com.kelsuita.starroad.ui.AppLockGate
-import com.kelsuita.starroad.ui.LocalBaseTextStyles
-import com.kelsuita.starroad.ui.LocalBlurActive
-import com.kelsuita.starroad.ui.LocalExpenseRedIncomeGreen
-import com.kelsuita.starroad.ui.LocalStockPalette
+import com.kelsuita.starroad.ui.StarroadThemeHost
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.launch
-import org.json.JSONObject
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.theme.ColorSchemeMode
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.ThemeColorSpec
-import top.yukonga.miuix.kmp.theme.ThemeController
-import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
-
-@SuppressLint("InlinedApi")
-private fun monetSeedColor(context: Context): Color? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val parsed = runCatching {
-            val json = Settings.Secure.getString(context.contentResolver, "theme_customization_overlay_packages")
-            val hex = json?.let { JSONObject(it).optString("android.theme.customization.system_palette") }.orEmpty()
-            if (hex.isNotBlank()) {
-                Color(android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex"))
-            } else {
-                null
-            }
-        }.getOrNull()
-        if (parsed != null) return parsed
-    }
-    return runCatching {
-        Color(context.resources.getColor(android.R.color.system_accent1_500, context.theme))
-    }.getOrNull()
-}
 
 class MainActivity : ComponentActivity() {
     private var resumeTick by mutableIntStateOf(0)
@@ -156,67 +115,7 @@ class MainActivity : ComponentActivity() {
             var extensionSettings by remember { mutableStateOf(prefs.extensionSettings()) }
             var developerMode by remember { mutableStateOf(prefs.developerMode()) }
 
-            val systemDark = isSystemInDarkTheme()
-            val dark = when (appearance.themeMode) {
-                1 -> true
-                2 -> false
-                else -> systemDark
-            }
-            val monetSeed = remember(resumeTick) { monetSeedColor(this@MainActivity) }
-            val monetAvailable = monetSeed != null
-            val effectiveKeyColor = appearance.withMonet(appearance.monetEnabled, monetAvailable).keyColorIndex
-            val keyColor: Color? = if (appearance.monetEnabled && effectiveKeyColor in 1..KEY_COLOR_VALUES.size) {
-                Color(KEY_COLOR_VALUES[effectiveKeyColor - 1])
-            } else {
-                null
-            }
-            val stockPalette = !appearance.monetEnabled
-            val colorSchemeMode = when {
-                !appearance.monetEnabled -> if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light
-                keyColor != null -> if (dark) ColorSchemeMode.MonetDark else ColorSchemeMode.MonetLight
-                else -> ColorSchemeMode.MonetSystem
-            }
-            val paletteStyle = ThemePaletteStyle.entries.getOrElse(appearance.paletteStyle) {
-                ThemePaletteStyle.TonalSpot
-            }
-            val colorSpec = ThemeColorSpec.entries.getOrElse(appearance.colorSpec) {
-                ThemeColorSpec.Spec2025
-            }
-            val baseController = remember(colorSchemeMode, keyColor, paletteStyle, colorSpec, dark) {
-                ThemeController(
-                    colorSchemeMode = colorSchemeMode,
-                    keyColor = keyColor,
-                    paletteStyle = paletteStyle,
-                    colorSpec = colorSpec,
-                    isDark = dark,
-                )
-            }
-            val baseColors = baseController.currentColors()
-            val pureBlackOverride = dark && appearance.monetEnabled && appearance.pureBlackBackground
-            val controller = remember(baseController, baseColors, pureBlackOverride) {
-                if (pureBlackOverride) {
-                    val blackColors = baseColors.copy(background = Color.Black, surface = Color.Black)
-                    ThemeController(
-                        colorSchemeMode = ColorSchemeMode.Dark,
-                        lightColors = blackColors,
-                        darkColors = blackColors,
-                        isDark = true,
-                    )
-                } else {
-                    baseController
-                }
-            }
-            val blurActive = appearance.blurEnabled &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                isRuntimeShaderSupported()
-
             val blockCapture = appLocked || !lockSettings.allowScreenshots
-            LaunchedEffect(dark) {
-                WindowInsetsControllerCompat(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !dark
-                    isAppearanceLightNavigationBars = !dark
-                }
-            }
             LaunchedEffect(blockCapture) {
                 if (blockCapture) {
                     window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
@@ -227,41 +126,20 @@ class MainActivity : ComponentActivity() {
                     setRecentsScreenshotEnabled(!blockCapture)
                 }
             }
-
-            val baseDensity = LocalDensity.current
-            val scaledDensity = remember(baseDensity, appearance.uiScale) {
-                Density(
-                    density = baseDensity.density * normalizeUiScale(appearance.uiScale),
-                    fontScale = baseDensity.fontScale,
-                )
-            }
-
             val biometricAvailable = remember(resumeTick) { Biometrics.isAvailable(this@MainActivity) }
-            val customFontFamily = remember(appearance.fontMode, appearance.fontWeight, appearance.fontRevision) {
-                if (appearance.fontMode == CustomFontManager.FOLLOW_SYSTEM) {
-                    null
-                } else {
-                    CustomFontManager.load(this@MainActivity, appearance.fontMode, appearance.fontWeight)
-                }
-            }
-            val baseTextStyles = MiuixTheme.textStyles
-            val textStyles = remember(baseTextStyles, customFontFamily) {
-                if (customFontFamily != null) {
-                    CustomFontManager.applyFontFamily(baseTextStyles, customFontFamily)
-                } else {
-                    baseTextStyles
-                }
-            }
 
-            CompositionLocalProvider(
-                LocalDensity provides scaledDensity,
-                LocalBlurActive provides blurActive,
-                LocalStockPalette provides stockPalette,
-                LocalExpenseRedIncomeGreen provides appearance.expenseRedIncomeGreen,
-                LocalBaseTextStyles provides baseTextStyles,
-            ) {
-                MiuixTheme(controller = controller, textStyles = textStyles) {
-                    Box(Modifier.fillMaxSize()) {
+            StarroadThemeHost(
+                appearance = appearance,
+                forceBlurOff = false,
+                monetSeedTick = resumeTick,
+            ) { dark, monetAvailable ->
+                LaunchedEffect(dark) {
+                    WindowInsetsControllerCompat(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = !dark
+                        isAppearanceLightNavigationBars = !dark
+                    }
+                }
+                Box(Modifier.fillMaxSize()) {
                             StarroadApp(
                                 activity = this@MainActivity,
                                 database = app.database,
@@ -400,7 +278,6 @@ class MainActivity : ComponentActivity() {
                                     onExit = { finish() },
                                 )
                             }
-                    }
                 }
             }
         }
