@@ -745,6 +745,9 @@ internal fun DetailTagPickerSheet(
                     val checked = if (multiSelect) tag.id in draftIds else tag.id in selectedIds
                     BasicComponent(
                         title = tag.name,
+                        startAction = {
+                            ColoredSymbolBadge(iconTags, TagColorPalette.resolve(tag.color), 28, 15, 8)
+                        },
                         endActions = {
                             if (checked) {
                                 Icon(iconOk, null, tint = MiuixTheme.colorScheme.primary)
@@ -957,17 +960,12 @@ internal fun DetailMemberPickerSheet(
 
             SheetCard(insideMargin = PaddingValues(0.dp)) {
                 activeMembers.forEach { m ->
-                    val icon = if (m.icon.isNullOrBlank()) {
-                        iconMembers
-                    } else {
-                        CategoryIcons.resolve(m.icon, m.name, null, 0)
-                    }
                     if (mode == 0 || activeMembers.size < 2) {
                         BasicComponent(
                             title = m.name,
                             summary = if (m.isDefault != 0) tr("master.member.default_badge") else null,
                             startAction = {
-                                ColoredSymbolBadge(icon, SettingsAccents.Teal, sizeDp = 30, iconSizeDp = 16, cornerDp = 8)
+                                MemberAvatarBadge(member = m, sizeDp = 32)
                             },
                             endActions = {
                                 if (memberSplits.size < 2 && m.id == selectedMemberId) {
@@ -997,7 +995,7 @@ internal fun DetailMemberPickerSheet(
                                             customAmounts = customAmounts - m.id
                                         },
                                     )
-                                    ColoredSymbolBadge(icon, SettingsAccents.Teal, sizeDp = 30, iconSizeDp = 16, cornerDp = 8)
+                                    MemberAvatarBadge(member = m, sizeDp = 32)
                                 }
                             },
                             endActions = {

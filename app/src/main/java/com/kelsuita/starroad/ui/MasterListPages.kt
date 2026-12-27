@@ -5,264 +5,65 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import com.kelsuita.starroad.StarroadApplication
+import com.kelsuita.starroad.data.db.BookEntity
 import com.kelsuita.starroad.data.db.CurrencyEntity
 import com.kelsuita.starroad.data.db.MemberEntity
-import com.kelsuita.starroad.data.db.ShopEntity
-import com.kelsuita.starroad.data.db.TagEntity
 import com.kelsuita.starroad.data.repo.MasterDataRepository
 import com.kelsuita.starroad.data.repo.MasterDataRules
 import com.kelsuita.starroad.data.tr
-import com.kelsuita.starroad.sync.CurrencyRateConfig
 import com.kelsuita.starroad.sync.CurrencyRateService
 import com.kelsuita.starroad.sync.CurrencyRateSource
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import androidx.compose.ui.platform.LocalContext
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SearchBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassTextField
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
-internal fun TagManagePage(
-    bookId: Long,
-    tags: List<TagEntity>,
-    masterRepo: MasterDataRepository,
-    onBack: () -> Unit,
-    onShowNotice: (String) -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    val pageBackground = MiuixTheme.colorScheme.surface
-    val blurActive = LocalBlurActive.current
-    val pageBackdrop = rememberLayerBackdrop(backgroundColor = pageBackground)
-    val scrollController = rememberLazyScrollController()
-    var showEditor by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<TagEntity?>(null) }
-    val nameState = rememberTextFieldState()
-    var colorIdx by remember { mutableIntStateOf(1) }
-    var isMark by remember { mutableStateOf(false) }
-
-    fun openEdit(tag: TagEntity?) {
-        editing = tag
-        nameState.setTextAndPlaceCursorAtEnd(tag?.name.orEmpty())
-        colorIdx = (tag?.color ?: 1).coerceIn(0, 13)
-        isMark = (tag?.isMark ?: 0) != 0
-        showEditor = true
-    }
-
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = pageBackground,
-        topBar = {
-            StarroadTopAppBar(
-                title = tr("book_data.tags"),
-                glass = blurActive,
-                pageBackground = pageBackground,
-                backdrop = pageBackdrop,
-                isContentScrolled = scrollController.isScrolled,
-                scrollBehavior = scrollController.scrollBehavior,
-                navigationIcon = { TopBarIconButton(onClick = onBack, icon = iconBack, contentDescription = tr("common.back")) },
-                actions = { TopBarIconButton(onClick = { openEdit(null) }, icon = iconAdd, contentDescription = tr("master.tag.new"), tint = MiuixTheme.colorScheme.onSurface) },
-            )
-        },
-    ) { innerPadding ->
-        Box(Modifier.fillMaxSize().then(if (blurActive) Modifier.layerBackdrop(pageBackdrop) else Modifier)) {
-            CenteredContentBox {
-                LazyColumn(
-                    state = scrollController.listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .scrollEndHaptic()
-                        .overScrollVertical(onOffsetChanged = rememberOverscrollOffsetHandler(scrollController.scrollBehavior))
-                        .nestedScroll(scrollController.scrollBehavior.nestedScrollConnection),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = innerPadding.calculateTopPadding() + 8.dp, bottom = 28.dp + navBarBottomPadding()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (tags.isEmpty()) {
-                        item { Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(16.dp)) { Text(tr("picker.empty"), color = MiuixTheme.colorScheme.onSurfaceVariantSummary) } }
-                    } else {
-                        item {
-                            CardSection(tr("master.drag_hint")) {
-                                DragReorderCard(tags, { it.id }, { ordered -> scope.launch { masterRepo.reorderTags(ordered.map { it.id }) } }) { tag, _ ->
-                                    BasicComponent(
-                                        title = tag.name,
-                                        startAction = { ColoredSymbolBadge(iconTags, categoryBadgeColor(tag.color), 30, 16, 8) },
-                                        endActions = { Icon(iconDragHandle, null, tint = MiuixTheme.colorScheme.onSurfaceVariantActions) },
-                                        onClick = { openEdit(tag) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    AppBottomSheet(showEditor, tr(if (editing == null) "master.tag.new" else "master.tag.edit"), { showEditor = false }) { p ->
-        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = p.calculateTopPadding() + 8.dp, bottom = p.calculateBottomPadding() + 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SheetTextField(nameState, label = tr("master.tag.name"), useLabelAsPlaceholder = true, lineLimits = TextFieldLineLimits.SingleLine, modifier = Modifier.fillMaxWidth())
-            ColorSwatchRow(colorIdx) { colorIdx = it }
-            SheetCard(insideMargin = PaddingValues(0.dp)) {
-                SwitchPreference(
-                    title = tr("master.tag.star"),
-                    checked = isMark,
-                    onCheckedChange = { isMark = it },
-                )
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (editing != null) {
-                    TextButton(tr("common.delete"), {
-                        val target = editing ?: return@TextButton
-                        scope.launch { masterRepo.softDeleteTag(target.id); showEditor = false; onShowNotice(tr("common.deleted")) }
-                    }, Modifier.weight(1f), colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error))
-                }
-                Button(onClick = {
-                    val name = nameState.text.toString().trim()
-                    if (name.isEmpty()) return@Button
-                    val entity = (editing ?: TagEntity(bookId = bookId, name = name)).copy(name = name, color = colorIdx, isMark = if (isMark) 1 else 0)
-                    scope.launch { masterRepo.saveTag(entity); showEditor = false; onShowNotice(tr("common.saved")) }
-                }, Modifier.weight(1f), colors = ButtonDefaults.buttonColorsPrimary()) {
-                    Text(tr("common.save"), color = MiuixTheme.colorScheme.onPrimary)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ShopManagePage(
-    bookId: Long,
-    shops: List<ShopEntity>,
-    masterRepo: MasterDataRepository,
-    onBack: () -> Unit,
-    onShowNotice: (String) -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    val pageBackground = MiuixTheme.colorScheme.surface
-    val blurActive = LocalBlurActive.current
-    val pageBackdrop = rememberLayerBackdrop(backgroundColor = pageBackground)
-    val scrollController = rememberLazyScrollController()
-    var showEditor by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<ShopEntity?>(null) }
-    val nameState = rememberTextFieldState()
-
-    fun openEdit(shop: ShopEntity?) {
-        editing = shop
-        nameState.setTextAndPlaceCursorAtEnd(shop?.name.orEmpty())
-        showEditor = true
-    }
-
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = pageBackground,
-        topBar = {
-            StarroadTopAppBar(
-                title = tr("book_data.shops"),
-                glass = blurActive,
-                pageBackground = pageBackground,
-                backdrop = pageBackdrop,
-                isContentScrolled = scrollController.isScrolled,
-                scrollBehavior = scrollController.scrollBehavior,
-                navigationIcon = { TopBarIconButton(onClick = onBack, icon = iconBack, contentDescription = tr("common.back")) },
-                actions = { TopBarIconButton(onClick = { openEdit(null) }, icon = iconAdd, contentDescription = tr("master.shop.new"), tint = MiuixTheme.colorScheme.onSurface) },
-            )
-        },
-    ) { innerPadding ->
-        Box(Modifier.fillMaxSize().then(if (blurActive) Modifier.layerBackdrop(pageBackdrop) else Modifier)) {
-            CenteredContentBox {
-                LazyColumn(
-                    state = scrollController.listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .scrollEndHaptic()
-                        .overScrollVertical(onOffsetChanged = rememberOverscrollOffsetHandler(scrollController.scrollBehavior))
-                        .nestedScroll(scrollController.scrollBehavior.nestedScrollConnection),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = innerPadding.calculateTopPadding() + 8.dp, bottom = 28.dp + navBarBottomPadding()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (shops.isEmpty()) {
-                        item { Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(16.dp)) { Text(tr("picker.empty"), color = MiuixTheme.colorScheme.onSurfaceVariantSummary) } }
-                    } else {
-                        item {
-                            CardSection(tr("master.drag_hint")) {
-                                DragReorderCard(shops, { it.id }, { ordered -> scope.launch { masterRepo.reorderShops(ordered.map { it.id }) } }) { shop, _ ->
-                                    BasicComponent(
-                                        title = shop.name,
-                                        startAction = { ColoredSymbolBadge(iconStore, SettingsAccents.Orange, 30, 16, 8) },
-                                        endActions = { Icon(iconDragHandle, null, tint = MiuixTheme.colorScheme.onSurfaceVariantActions) },
-                                        onClick = { openEdit(shop) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    AppBottomSheet(showEditor, tr(if (editing == null) "master.shop.new" else "master.shop.edit"), { showEditor = false }) { p ->
-        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = p.calculateTopPadding() + 8.dp, bottom = p.calculateBottomPadding() + 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SheetTextField(nameState, label = tr("master.shop.name"), useLabelAsPlaceholder = true, lineLimits = TextFieldLineLimits.SingleLine, modifier = Modifier.fillMaxWidth())
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (editing != null) {
-                    TextButton(tr("common.delete"), {
-                        val target = editing ?: return@TextButton
-                        scope.launch { masterRepo.softDeleteShop(target.id); showEditor = false; onShowNotice(tr("common.deleted")) }
-                    }, Modifier.weight(1f), colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error))
-                }
-                Button(onClick = {
-                    val name = nameState.text.toString().trim()
-                    if (name.isEmpty()) return@Button
-                    val entity = (editing ?: ShopEntity(bookId = bookId, name = name)).copy(name = name)
-                    scope.launch { masterRepo.saveShop(entity); showEditor = false; onShowNotice(tr("common.saved")) }
-                }, Modifier.weight(1f), colors = ButtonDefaults.buttonColorsPrimary()) {
-                    Text(tr("common.save"), color = MiuixTheme.colorScheme.onPrimary)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun MemberManagePage(
     bookId: Long,
+    books: List<BookEntity> = emptyList(),
     members: List<MemberEntity>,
     masterRepo: MasterDataRepository,
+    onViewDetails: (MemberEntity) -> Unit = {},
     onBack: () -> Unit,
     onShowNotice: (String) -> Unit,
 ) {
@@ -271,18 +72,74 @@ internal fun MemberManagePage(
     val blurActive = LocalBlurActive.current
     val pageBackdrop = rememberLayerBackdrop(backgroundColor = pageBackground)
     val scrollController = rememberLazyScrollController()
+
+    var showSearch by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    var batchMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var showCopyBookSheet by remember { mutableStateOf(false) }
+    var showBatchDeleteConfirm by remember { mutableStateOf(false) }
+
+    var migrateSource by remember { mutableStateOf<MemberEntity?>(null) }
+    var migrateTarget by remember { mutableStateOf<MemberEntity?>(null) }
+    var migrateDeleteSource by remember { mutableStateOf(false) }
+
+    var actionMember by remember { mutableStateOf<MemberEntity?>(null) }
+    var showActionSheet by remember { mutableStateOf(false) }
+    var deleteMember by remember { mutableStateOf<MemberEntity?>(null) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<MemberEntity?>(null) }
     val nameState = rememberTextFieldState()
     var pickedIcon by remember { mutableStateOf<String?>(null) }
     var isDefaultMember by remember { mutableStateOf(false) }
+    var showAvatarPicker by remember { mutableStateOf(false) }
+
+    val filteredMembers = remember(members, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) members
+        else members.filter { it.name.contains(q, ignoreCase = true) }
+    }
+    val canCopyToOtherBook = remember(books, bookId) {
+        books.any { it.isDeleted == 0 && it.id != bookId }
+    }
 
     fun openEdit(m: MemberEntity?) {
         editing = m
         nameState.setTextAndPlaceCursorAtEnd(m?.name.orEmpty())
-        pickedIcon = m?.icon
+        pickedIcon = m?.icon ?: MemberAvatarRegistry.randomCode()
         isDefaultMember = (m?.isDefault ?: 0) != 0
         showEditor = true
+    }
+
+    fun handleMemberTap(member: MemberEntity) {
+        if (migrateSource != null) {
+            if (member.id == migrateSource!!.id) return
+            migrateTarget = member
+            return
+        }
+        if (batchMode) {
+            selectedIds = if (member.id in selectedIds) selectedIds - member.id else selectedIds + member.id
+            return
+        }
+        actionMember = member
+        showActionSheet = true
+    }
+
+    AppBackHandler(enabled = batchMode || migrateSource != null || showSearch) {
+        when {
+            migrateSource != null -> migrateSource = null
+            batchMode -> {
+                batchMode = false
+                selectedIds = emptySet()
+            }
+            showSearch -> {
+                showSearch = false
+                searchQuery = ""
+            }
+        }
     }
 
     Scaffold(
@@ -296,45 +153,162 @@ internal fun MemberManagePage(
                 backdrop = pageBackdrop,
                 isContentScrolled = scrollController.isScrolled,
                 scrollBehavior = scrollController.scrollBehavior,
-                navigationIcon = { TopBarIconButton(onClick = onBack, icon = iconBack, contentDescription = tr("common.back")) },
-                actions = { TopBarIconButton(onClick = { openEdit(null) }, icon = iconAdd, contentDescription = tr("master.member.new"), tint = MiuixTheme.colorScheme.onSurface) },
+                navigationIcon = {
+                    TopBarIconButton(onClick = onBack, icon = iconBack, contentDescription = tr("common.back"))
+                },
+                actions = {
+                    if (batchMode) {
+                        val allSel = members.isNotEmpty() && members.all { it.id in selectedIds }
+                        TopBarIconButton(
+                            onClick = {
+                                selectedIds = if (allSel) emptySet() else members.mapTo(LinkedHashSet()) { it.id }
+                            },
+                            icon = iconSelectAll,
+                            contentDescription = tr("detail.member.select_all"),
+                            tint = if (allSel) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+                        )
+                    } else {
+                        TopBarIconButton(
+                            onClick = {
+                                showSearch = !showSearch
+                                if (!showSearch) searchQuery = ""
+                            },
+                            icon = iconSearch,
+                            contentDescription = tr("common.search"),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        TopBarIconButton(
+                            onClick = { openEdit(null) },
+                            icon = iconAdd,
+                            contentDescription = tr("master.member.new"),
+                        )
+                    }
+                },
             )
         },
+        bottomBar = {
+            if (batchMode) {
+                Box(modifier = Modifier.padding(bottom = navBarBottomPadding())) {
+                    MasterBatchActionBar(
+                        selectedCount = selectedIds.size,
+                        canCopyToBook = canCopyToOtherBook,
+                        onCopyToBook = { showCopyBookSheet = true },
+                        onDelete = { showBatchDeleteConfirm = true },
+                        onExit = {
+                            batchMode = false
+                            selectedIds = emptySet()
+                        },
+                    )
+                }
+            }
+        },
     ) { innerPadding ->
-        Box(Modifier.fillMaxSize().then(if (blurActive) Modifier.layerBackdrop(pageBackdrop) else Modifier)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(if (blurActive) Modifier.layerBackdrop(pageBackdrop) else Modifier),
+        ) {
             CenteredContentBox {
                 LazyColumn(
                     state = scrollController.listState,
+                    overscrollEffect = null,
                     modifier = Modifier
                         .fillMaxSize()
                         .scrollEndHaptic()
                         .overScrollVertical(onOffsetChanged = rememberOverscrollOffsetHandler(scrollController.scrollBehavior))
                         .nestedScroll(scrollController.scrollBehavior.nestedScrollConnection),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = innerPadding.calculateTopPadding() + 8.dp, bottom = 28.dp + navBarBottomPadding()),
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = innerPadding.calculateTopPadding() + 8.dp,
+                        bottom = pageBottomPadding(innerPadding, if (batchMode) 120.dp else 28.dp),
+                    ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    item {
-                        CardSection(tr("master.drag_hint")) {
-                            DragReorderCard(members, { it.id }, { ordered -> scope.launch { masterRepo.reorderMembers(ordered.map { it.id }) } }) { member, _ ->
-                                BasicComponent(
-                                    title = member.name,
-                                    summary = if (member.isDefault != 0) tr("master.member.default_badge") else null,
-                                    startAction = {
-                                        ColoredSymbolBadge(
-                                            icon = if (member.icon.isNullOrBlank()) {
-                                                iconMembers
-                                            } else {
-                                                CategoryIcons.resolve(member.icon, member.name, null, 0)
-                                            },
-                                            color = SettingsAccents.Teal,
-                                            sizeDp = 30,
-                                            iconSizeDp = 16,
-                                            cornerDp = 8,
-                                        )
+                    if (showSearch) {
+                        item(key = "member_search") {
+                            SearchBar(
+                                inputField = {
+                                    InputField(
+                                        query = searchQuery,
+                                        onQueryChange = { searchQuery = it },
+                                        onSearch = {},
+                                        expanded = false,
+                                        onExpandedChange = {},
+                                        label = tr("common.search"),
+                                    )
+                                },
+                                expanded = false,
+                                onExpandedChange = {},
+                            ) {}
+                        }
+                    }
+
+                    val migSrc = migrateSource
+                    if (migSrc != null) {
+                        item(key = "member_migrate_banner") {
+                            MasterMigrateBanner(
+                                sourceName = migSrc.name,
+                                onCancel = { migrateSource = null },
+                            )
+                        }
+                    }
+
+                    if (filteredMembers.isEmpty()) {
+                        item(key = "member_empty") {
+                            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(16.dp)) {
+                                Text(tr("picker.empty"), color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            }
+                        }
+                    } else if (!batchMode && migrateSource == null && searchQuery.isBlank()) {
+                        item(key = "member_drag_list") {
+                            CardSection(tr("master.drag_hint")) {
+                                DragReorderCard(
+                                    items = filteredMembers,
+                                    itemKey = { it.id },
+                                    onReorder = { ordered ->
+                                        scope.launch { masterRepo.reorderMembers(ordered.map { it.id }) }
                                     },
-                                    endActions = { Icon(iconDragHandle, null, tint = MiuixTheme.colorScheme.onSurfaceVariantActions) },
-                                    onClick = { openEdit(member) },
-                                )
+                                ) { member, _ ->
+                                    BasicComponent(
+                                        title = member.name,
+                                        summary = if (member.isDefault != 0) tr("master.member.default_badge") else null,
+                                        startAction = { MemberAvatarBadge(member = member, sizeDp = 36) },
+                                        endActions = {
+                                            Icon(iconDragHandle, null, tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
+                                        },
+                                        onClick = { handleMemberTap(member) },
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        item(key = "member_flat_list") {
+                            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                                filteredMembers.forEach { member ->
+                                    val isSource = migrateSource?.id == member.id
+                                    val checked = member.id in selectedIds
+                                    BasicComponent(
+                                        title = member.name,
+                                        summary = if (member.isDefault != 0) tr("master.member.default_badge") else null,
+                                        enabled = !isSource,
+                                        startAction = {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                            ) {
+                                                if (batchMode) {
+                                                    Checkbox(
+                                                        state = ToggleableState(checked),
+                                                        onClick = { handleMemberTap(member) },
+                                                    )
+                                                }
+                                                MemberAvatarBadge(member = member, sizeDp = 36)
+                                            }
+                                        },
+                                        onClick = { handleMemberTap(member) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -343,10 +317,133 @@ internal fun MemberManagePage(
         }
     }
 
-    AppBottomSheet(showEditor, tr(if (editing == null) "master.member.new" else "master.member.edit"), { showEditor = false }) { p ->
-        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = p.calculateTopPadding() + 8.dp, bottom = p.calculateBottomPadding() + 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SheetTextField(nameState, label = tr("master.member.name"), useLabelAsPlaceholder = true, lineLimits = TextFieldLineLimits.SingleLine, modifier = Modifier.fillMaxWidth())
+    // Member action sheet (matching Xiaoxing detail_member_action)
+    AppBottomSheet(
+        show = showActionSheet,
+        title = actionMember?.name ?: tr("book_data.members"),
+        onDismissRequest = { showActionSheet = false },
+    ) { p ->
+        val target = actionMember
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = p.calculateTopPadding() + 8.dp,
+                    bottom = p.calculateBottomPadding() + 20.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SheetCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                BasicComponent(
+                    title = tr("master.action.batch"),
+                    startAction = { Icon(iconSelectAll, null, tint = MiuixTheme.colorScheme.onSurface) },
+                    onClick = {
+                        showActionSheet = false
+                        if (target != null) {
+                            batchMode = true
+                            selectedIds = setOf(target.id)
+                        }
+                    },
+                )
+                if (target != null && target.isDefault == 0) {
+                    BasicComponent(
+                        title = tr("master.action.set_default"),
+                        startAction = { Icon(iconOk, null, tint = MiuixTheme.colorScheme.primary) },
+                        onClick = {
+                            showActionSheet = false
+                            scope.launch {
+                                masterRepo.setDefaultMember(bookId, target.id)
+                                onShowNotice(tr("common.saved"))
+                            }
+                        },
+                    )
+                }
+                BasicComponent(
+                    title = tr("master.action.view_details"),
+                    startAction = { Icon(iconListView, null, tint = MiuixTheme.colorScheme.onSurface) },
+                    onClick = {
+                        showActionSheet = false
+                        if (target != null) onViewDetails(target)
+                    },
+                )
+                if (members.size >= 2) {
+                    BasicComponent(
+                        title = tr("master.action.migrate_details"),
+                        startAction = { Icon(iconMoveBook, null, tint = MiuixTheme.colorScheme.onSurface) },
+                        onClick = {
+                            showActionSheet = false
+                            if (target != null) {
+                                migrateSource = target
+                                migrateDeleteSource = false
+                            }
+                        },
+                    )
+                }
+                BasicComponent(
+                    title = tr("common.edit"),
+                    startAction = { Icon(iconEdit, null, tint = MiuixTheme.colorScheme.onSurface) },
+                    onClick = {
+                        showActionSheet = false
+                        if (target != null) openEdit(target)
+                    },
+                )
+                BasicComponent(
+                    title = tr("common.delete"),
+                    startAction = { Icon(iconDelete, null, tint = MiuixTheme.colorScheme.error) },
+                    onClick = {
+                        showActionSheet = false
+                        if (target != null) {
+                            if (!MasterDataRules.canDeleteMember(target)) {
+                                onShowNotice(tr("master.member.cannot_delete_default"))
+                            } else {
+                                deleteMember = target
+                                showDeleteDialog = true
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    // Member editor sheet
+    AppBottomSheet(
+        show = showEditor,
+        title = tr(if (editing == null) "master.member.new" else "master.member.edit"),
+        onDismissRequest = { showEditor = false },
+    ) { p ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = p.calculateTopPadding() + 8.dp,
+                    bottom = p.calculateBottomPadding() + 20.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SheetTextField(
+                state = nameState,
+                label = tr("master.member.name"),
+                useLabelAsPlaceholder = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                modifier = Modifier.fillMaxWidth(),
+            )
             SheetCard(insideMargin = PaddingValues(0.dp)) {
+                ArrowPreference(
+                    title = tr("master.member.avatar"),
+                    endActions = {
+                        MemberAvatarBadge(
+                            icon = pickedIcon,
+                            name = nameState.text.toString().ifBlank { editing?.name.orEmpty() },
+                            sizeDp = 34,
+                        )
+                    },
+                    onClick = { showAvatarPicker = true },
+                )
                 val alreadyDefault = (editing?.isDefault ?: 0) != 0
                 SwitchPreference(
                     title = tr("master.member.set_default"),
@@ -356,34 +453,146 @@ internal fun MemberManagePage(
                     enabled = !alreadyDefault,
                 )
             }
-            Text(
-                tr("category.manage.icon"),
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-            CategoryIconGrid(selectedIcon = pickedIcon, onSelect = { pickedIcon = it })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val m = editing
                 if (m != null && MasterDataRules.canDeleteMember(m)) {
-                    TextButton(tr("common.delete"), {
-                        scope.launch { masterRepo.softDeleteMember(m.id); showEditor = false; onShowNotice(tr("common.deleted")) }
-                    }, Modifier.weight(1f), colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error))
-                }
-                Button(onClick = {
-                    val name = nameState.text.toString().trim()
-                    if (name.isEmpty()) return@Button
-                    val entity = (editing ?: MemberEntity(bookId = bookId, name = name)).copy(
-                        name = name,
-                        icon = pickedIcon,
-                        isDefault = if (isDefaultMember) 1 else 0,
+                    TextButton(
+                        text = tr("common.delete"),
+                        onClick = {
+                            showEditor = false
+                            deleteMember = m
+                            showDeleteDialog = true
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error),
                     )
-                    scope.launch { masterRepo.saveMember(entity); showEditor = false; onShowNotice(tr("common.saved")) }
-                }, Modifier.weight(1f), colors = ButtonDefaults.buttonColorsPrimary()) {
+                }
+                Button(
+                    onClick = {
+                        val name = nameState.text.toString().trim()
+                        if (name.isEmpty()) return@Button
+                        val entity = (editing ?: MemberEntity(bookId = bookId, name = name)).copy(
+                            name = name,
+                            icon = pickedIcon ?: MemberAvatarRegistry.defaultSpec.code,
+                            isDefault = if (isDefaultMember) 1 else 0,
+                        )
+                        scope.launch {
+                            masterRepo.saveMember(entity)
+                            showEditor = false
+                            onShowNotice(tr("common.saved"))
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                ) {
                     Text(tr("common.save"), color = MiuixTheme.colorScheme.onPrimary)
                 }
             }
         }
     }
+
+    MemberAvatarPickerSheet(
+        show = showAvatarPicker,
+        selectedIcon = pickedIcon,
+        memberName = nameState.text.toString().ifBlank { editing?.name.orEmpty() },
+        onSelectAvatar = { pickedIcon = it },
+        onDismiss = { showAvatarPicker = false },
+    )
+
+    // Delete confirm dialog with Xiaoxing-style "转移明细" option
+    AppDialog(
+        show = showDeleteDialog,
+        title = tr("common.delete"),
+        summary = tr("master.delete.confirm_summary", deleteMember?.name.orEmpty()),
+        onDismissRequest = { showDeleteDialog = false },
+    ) {
+        val target = deleteMember
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (members.size >= 2 && target != null) {
+                DialogTextButton(
+                    text = tr("master.delete.migrate_first"),
+                    onClick = {
+                        showDeleteDialog = false
+                        migrateSource = target
+                        migrateDeleteSource = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            DialogActionRow(
+                onDismiss = { showDeleteDialog = false },
+                onConfirm = {
+                    showDeleteDialog = false
+                    if (target != null) {
+                        scope.launch {
+                            masterRepo.softDeleteMember(target.id)
+                            onShowNotice(tr("common.deleted"))
+                        }
+                    }
+                },
+                confirmText = tr("common.delete"),
+                destructive = true,
+            )
+        }
+    }
+
+    MasterMigrateConfirmDialog(
+        show = migrateSource != null && migrateTarget != null,
+        fromName = migrateSource?.name.orEmpty(),
+        toName = migrateTarget?.name.orEmpty(),
+        deleteSource = migrateDeleteSource,
+        canDeleteSource = migrateSource?.let { MasterDataRules.canDeleteMember(it) } ?: false,
+        onDeleteSourceChange = { migrateDeleteSource = it },
+        onConfirm = {
+            val from = migrateSource
+            val to = migrateTarget
+            val del = migrateDeleteSource
+            migrateTarget = null
+            migrateSource = null
+            if (from != null && to != null) {
+                scope.launch {
+                    masterRepo.migrateMemberDetails(from.id, to.id, del)
+                    onShowNotice(tr("master.migrate.done"))
+                }
+            }
+        },
+        onDismiss = { migrateTarget = null },
+    )
+
+    MasterCopyBookPickerSheet(
+        show = showCopyBookSheet,
+        books = books,
+        currentBookId = bookId,
+        onSelectBook = { targetBook ->
+            val ids = selectedIds.toList()
+            scope.launch {
+                val count = masterRepo.copyMembersToBook(ids, targetBook.id)
+                batchMode = false
+                selectedIds = emptySet()
+                onShowNotice(tr("master.batch.copy_done", count, targetBook.name))
+            }
+        },
+        onDismiss = { showCopyBookSheet = false },
+    )
+
+    AppConfirmDialog(
+        show = showBatchDeleteConfirm,
+        title = tr("common.delete"),
+        summary = tr("master.batch.delete_confirm", selectedIds.size),
+        confirmText = tr("common.delete"),
+        destructive = true,
+        onConfirm = {
+            val ids = selectedIds.toList()
+            showBatchDeleteConfirm = false
+            scope.launch {
+                masterRepo.batchSoftDeleteMembers(ids)
+                batchMode = false
+                selectedIds = emptySet()
+                onShowNotice(tr("common.deleted"))
+            }
+        },
+        onDismissRequest = { showBatchDeleteConfirm = false },
+    )
 }
 
 @Composable
@@ -400,6 +609,9 @@ internal fun CurrencyManagePage(
     val blurActive = LocalBlurActive.current
     val pageBackdrop = rememberLayerBackdrop(backgroundColor = pageBackground)
     val scrollController = rememberLazyScrollController()
+
+    var showSearch by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<CurrencyEntity?>(null) }
     val codeState = rememberTextFieldState()
@@ -427,11 +639,24 @@ internal fun CurrencyManagePage(
         }
     }
 
-    val enabledCurrencies = remember(currencies) {
-        currencies.filter { it.id == 0L || it.isUsed != 0 }
+    val q = searchQuery.trim()
+    val enabledCurrencies = remember(currencies, q) {
+        currencies.filter { cur ->
+            (cur.id == 0L || cur.isUsed != 0) && (
+                q.isEmpty() ||
+                    cur.name.contains(q, ignoreCase = true) ||
+                    cur.code.contains(q, ignoreCase = true)
+                )
+        }
     }
-    val disabledCurrencies = remember(currencies) {
-        currencies.filter { it.id != 0L && it.isUsed == 0 }
+    val disabledCurrencies = remember(currencies, q) {
+        currencies.filter { cur ->
+            (cur.id != 0L && cur.isUsed == 0) && (
+                q.isEmpty() ||
+                    cur.name.contains(q, ignoreCase = true) ||
+                    cur.code.contains(q, ignoreCase = true)
+                )
+        }
     }
 
     fun openEdit(cur: CurrencyEntity?) {
@@ -441,6 +666,11 @@ internal fun CurrencyManagePage(
         rateState.setTextAndPlaceCursorAtEnd(cur?.rate?.toString().orEmpty())
         enabledInPicker = cur == null || cur.id == 0L || cur.isUsed != 0
         showEditor = true
+    }
+
+    AppBackHandler(enabled = showSearch) {
+        showSearch = false
+        searchQuery = ""
     }
 
     Scaffold(
@@ -454,10 +684,30 @@ internal fun CurrencyManagePage(
                 backdrop = pageBackdrop,
                 isContentScrolled = scrollController.isScrolled,
                 scrollBehavior = scrollController.scrollBehavior,
-                navigationIcon = { TopBarIconButton(onClick = onBack, icon = iconBack, contentDescription = tr("common.back")) },
+                navigationIcon = {
+                    TopBarIconButton(onClick = onBack, icon = iconBack, contentDescription = tr("common.back"))
+                },
                 actions = {
-                    TopBarIconButton(onClick = ::syncNow, icon = iconRefresh, contentDescription = tr("currency.sync_now"), tint = MiuixTheme.colorScheme.onSurface)
-                    TopBarIconButton(onClick = { openEdit(null) }, icon = iconAdd, contentDescription = tr("master.currency.new"), tint = MiuixTheme.colorScheme.onSurface)
+                    TopBarIconButton(
+                        onClick = {
+                            showSearch = !showSearch
+                            if (!showSearch) searchQuery = ""
+                        },
+                        icon = iconSearch,
+                        contentDescription = tr("common.search"),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    TopBarIconButton(
+                        onClick = ::syncNow,
+                        icon = iconRefresh,
+                        contentDescription = tr("currency.sync_now"),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    TopBarIconButton(
+                        onClick = { openEdit(null) },
+                        icon = iconAdd,
+                        contentDescription = tr("master.currency.new"),
+                    )
                 },
             )
         },
@@ -466,71 +716,140 @@ internal fun CurrencyManagePage(
             CenteredContentBox {
                 LazyColumn(
                     state = scrollController.listState,
+                    overscrollEffect = null,
                     modifier = Modifier
                         .fillMaxSize()
                         .scrollEndHaptic()
                         .overScrollVertical(onOffsetChanged = rememberOverscrollOffsetHandler(scrollController.scrollBehavior))
                         .nestedScroll(scrollController.scrollBehavior.nestedScrollConnection),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = innerPadding.calculateTopPadding() + 8.dp, bottom = 28.dp + navBarBottomPadding()),
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = innerPadding.calculateTopPadding() + 8.dp,
+                        bottom = pageBottomPadding(innerPadding, 28.dp),
+                    ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    item {
-                        CardSection(tr("currency.auto_section")) {
-                            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                                SwitchPreference(
-                                    title = tr("currency.auto_title"),
-                                    summary = tr("currency.auto_summary"),
-                                    checked = rateConfig.autoUpdateEnabled,
-                                    onCheckedChange = { checked ->
-                                        val next = rateConfig.copy(autoUpdateEnabled = checked)
-                                        CurrencyRateService.saveConfig(context, next)
-                                        rateConfig = next
-                                    },
-                                )
-                                val sourceOptions = listOf(
-                                    CurrencyRateSource.MASTERCARD to tr("currency.source_mastercard"),
-                                    CurrencyRateSource.OPEN_ER_API to tr("currency.source_open_er"),
-                                )
-                                AppDropdownPreference(
-                                    title = tr("currency.source_title"),
-                                    items = sourceOptions.map { it.second },
-                                    selectedIndex = sourceOptions.indexOfFirst { it.first == rateConfig.source }.coerceAtLeast(0),
-                                    onSelectedIndexChange = { idx ->
-                                        val next = rateConfig.copy(source = sourceOptions[idx].first)
-                                        CurrencyRateService.saveConfig(context, next)
-                                        rateConfig = next
-                                    },
-                                )
-                                BasicComponent(
-                                    title = if (syncingRates) tr("currency.syncing") else tr("currency.sync_now"),
-                                    summary = if (rateConfig.lastUpdatedMs > 0L) {
-                                        tr("currency.last_sync", rateTimeFmt.format(Date(rateConfig.lastUpdatedMs)))
-                                    } else {
-                                        tr("currency.never_synced")
-                                    },
-                                    onClick = ::syncNow,
-                                )
-                            }
+                    if (showSearch) {
+                        item(key = "currency_search") {
+                            SearchBar(
+                                inputField = {
+                                    InputField(
+                                        query = searchQuery,
+                                        onQueryChange = { searchQuery = it },
+                                        onSearch = {},
+                                        expanded = false,
+                                        onExpandedChange = {},
+                                        label = tr("common.search"),
+                                    )
+                                },
+                                expanded = false,
+                                onExpandedChange = {},
+                            ) {}
                         }
                     }
-                    item {
-                        CardSection(tr("master.currency.enabled_section")) {
-                            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                                enabledCurrencies.forEach { cur ->
-                                    BasicComponent(
-                                        title = "${cur.name} (${cur.code})",
-                                        summary = if (cur.isCustom == 0) tr("master.currency.builtin") else null,
-                                        endActions = {
-                                            Text("${cur.rate}", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+
+                    if (q.isEmpty()) {
+                        item(key = "currency_auto_card") {
+                            CardSection(tr("currency.auto_section")) {
+                                Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                                    SwitchPreference(
+                                        title = tr("currency.auto_title"),
+                                        summary = tr("currency.auto_summary"),
+                                        checked = rateConfig.autoUpdateEnabled,
+                                        onCheckedChange = { checked ->
+                                            val next = rateConfig.copy(autoUpdateEnabled = checked)
+                                            CurrencyRateService.saveConfig(context, next)
+                                            rateConfig = next
                                         },
-                                        onClick = { openEdit(cur) },
+                                    )
+                                    val sourceOptions = listOf(
+                                        CurrencyRateSource.MASTERCARD to tr("currency.source_mastercard"),
+                                        CurrencyRateSource.OPEN_ER_API to tr("currency.source_open_er"),
+                                    )
+                                    AppDropdownPreference(
+                                        title = tr("currency.source_title"),
+                                        items = sourceOptions.map { it.second },
+                                        selectedIndex = sourceOptions.indexOfFirst { it.first == rateConfig.source }.coerceAtLeast(0),
+                                        onSelectedIndexChange = { idx ->
+                                            val next = rateConfig.copy(source = sourceOptions[idx].first)
+                                            CurrencyRateService.saveConfig(context, next)
+                                            rateConfig = next
+                                        },
+                                    )
+                                    BasicComponent(
+                                        title = if (syncingRates) tr("currency.syncing") else tr("currency.sync_now"),
+                                        summary = if (rateConfig.lastUpdatedMs > 0L) {
+                                            tr("currency.last_sync", rateTimeFmt.format(Date(rateConfig.lastUpdatedMs)))
+                                        } else {
+                                            tr("currency.never_synced")
+                                        },
+                                        onClick = ::syncNow,
                                     )
                                 }
                             }
                         }
                     }
+
+                    if (enabledCurrencies.isNotEmpty()) {
+                        item(key = "currency_enabled_section") {
+                            val title = if (q.isEmpty()) {
+                                "${tr("master.currency.enabled_section")} · ${tr("master.drag_hint")}"
+                            } else {
+                                tr("master.currency.enabled_section")
+                            }
+                            CardSection(title) {
+                                if (q.isEmpty()) {
+                                    DragReorderCard(
+                                        items = enabledCurrencies,
+                                        itemKey = { it.id },
+                                        onReorder = { ordered ->
+                                            scope.launch { masterRepo.reorderCurrencies(ordered.map { it.id }) }
+                                        },
+                                    ) { cur, _ ->
+                                        BasicComponent(
+                                            title = "${cur.name} (${cur.code})",
+                                            summary = if (cur.isCustom == 0) tr("master.currency.builtin") else null,
+                                            endActions = {
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                                ) {
+                                                    Text(
+                                                        text = "${cur.rate}",
+                                                        style = MiuixTheme.textStyles.body2,
+                                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                    )
+                                                    Icon(iconDragHandle, null, tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
+                                                }
+                                            },
+                                            onClick = { openEdit(cur) },
+                                        )
+                                    }
+                                } else {
+                                    Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                                        enabledCurrencies.forEach { cur ->
+                                            BasicComponent(
+                                                title = "${cur.name} (${cur.code})",
+                                                summary = if (cur.isCustom == 0) tr("master.currency.builtin") else null,
+                                                endActions = {
+                                                    Text(
+                                                        text = "${cur.rate}",
+                                                        style = MiuixTheme.textStyles.body2,
+                                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                    )
+                                                },
+                                                onClick = { openEdit(cur) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     if (disabledCurrencies.isNotEmpty()) {
-                        item {
+                        item(key = "currency_disabled_section") {
                             CardSection(tr("master.currency.other_section")) {
                                 Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
                                     disabledCurrencies.forEach { cur ->
@@ -552,10 +871,24 @@ internal fun CurrencyManagePage(
         }
     }
 
-    AppBottomSheet(showEditor, tr(if (editing == null) "master.currency.new" else "master.currency.edit"), { showEditor = false }) { p ->
+    AppBottomSheet(
+        show = showEditor,
+        title = tr(if (editing == null) "master.currency.new" else "master.currency.edit"),
+        onDismissRequest = { showEditor = false },
+    ) { p ->
         val builtIn = editing?.isCustom == 0
         val isCny = editing?.id == 0L
-        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = p.calculateTopPadding() + 8.dp, bottom = p.calculateBottomPadding() + 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = p.calculateTopPadding() + 8.dp,
+                    bottom = p.calculateBottomPadding() + 20.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             SheetTextField(codeState, label = tr("master.currency.code"), enabled = !builtIn, useLabelAsPlaceholder = true, lineLimits = TextFieldLineLimits.SingleLine, modifier = Modifier.fillMaxWidth())
             SheetTextField(nameState, label = tr("master.currency.name"), enabled = !builtIn, useLabelAsPlaceholder = true, lineLimits = TextFieldLineLimits.SingleLine, modifier = Modifier.fillMaxWidth())
             SheetTextField(rateState, label = tr("master.currency.rate"), enabled = !isCny, useLabelAsPlaceholder = true, lineLimits = TextFieldLineLimits.SingleLine, modifier = Modifier.fillMaxWidth())
@@ -571,21 +904,34 @@ internal fun CurrencyManagePage(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val c = editing
                 if (c != null && MasterDataRules.canDeleteCurrency(c)) {
-                    TextButton(tr("common.delete"), {
-                        scope.launch { masterRepo.softDeleteCurrency(c.id); showEditor = false; onShowNotice(tr("common.deleted")) }
-                    }, Modifier.weight(1f), colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error))
+                    TextButton(
+                        text = tr("common.delete"),
+                        onClick = {
+                            scope.launch {
+                                masterRepo.softDeleteCurrency(c.id)
+                                showEditor = false
+                                onShowNotice(tr("common.deleted"))
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error),
+                    )
                 }
-                Button(onClick = {
-                    val code = codeState.text.toString().trim()
-                    val name = nameState.text.toString().trim()
-                    val rate = rateState.text.toString().toDoubleOrNull() ?: 1.0
-                    if ((code.isEmpty() || name.isEmpty()) && !builtIn) return@Button
-                    scope.launch {
-                        masterRepo.saveCurrency(code, name, rate, editing, isUsed = if (isCny) true else enabledInPicker)
-                        showEditor = false
-                        onShowNotice(tr("common.saved"))
-                    }
-                }, Modifier.weight(1f), colors = ButtonDefaults.buttonColorsPrimary()) {
+                Button(
+                    onClick = {
+                        val code = codeState.text.toString().trim()
+                        val name = nameState.text.toString().trim()
+                        val rate = rateState.text.toString().toDoubleOrNull() ?: 1.0
+                        if ((code.isEmpty() || name.isEmpty()) && !builtIn) return@Button
+                        scope.launch {
+                            masterRepo.saveCurrency(code, name, rate, editing, isUsed = if (isCny) true else enabledInPicker)
+                            showEditor = false
+                            onShowNotice(tr("common.saved"))
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                ) {
                     Text(tr("common.save"), color = MiuixTheme.colorScheme.onPrimary)
                 }
             }
