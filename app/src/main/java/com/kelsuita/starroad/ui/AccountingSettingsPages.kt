@@ -61,116 +61,18 @@ internal fun AccountingSettingsPage(
     settings: AccountingSettings,
     onUpdate: (AccountingSettings) -> Unit,
     onBack: () -> Unit,
-    onOpenPreferences: () -> Unit,
+    onOpenCycle: () -> Unit,
     onOpenReimbursement: () -> Unit,
-    onOpenLink: () -> Unit,
-    onOpenCurrencies: () -> Unit,
-) {
-    val pageBackground = MiuixTheme.colorScheme.surface
-    val blurActive = LocalBlurActive.current
-    val pageBackdrop = rememberLayerBackdrop(backgroundColor = pageBackground)
-    val scrollController = rememberSettingsScrollController()
-
-    val longPressItems = listOf(
-        tr("acct_set.fab_long_press_unset"),
-        tr("acct_set.fab_long_press_template"),
-    )
-    val fabPosItems = listOf(
-        tr("acct_set.fab_pos_right"),
-        tr("acct_set.fab_pos_center"),
-        tr("acct_set.fab_pos_left"),
-    )
-
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = pageBackground,
-        topBar = {
-            StarroadTopAppBar(
-                title = tr("acct_set.title"),
-                glass = blurActive,
-                pageBackground = pageBackground,
-                backdrop = pageBackdrop,
-                isContentScrolled = scrollController.isScrolled,
-                scrollBehavior = scrollController.scrollBehavior,
-                navigationIcon = {
-                    TopBarIconButton(onClick = onBack, icon = iconBack, contentDescription = tr("common.back"))
-                },
-            )
-        },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (blurActive) Modifier.layerBackdrop(pageBackdrop) else Modifier),
-        ) {
-            CenteredContentBox {
-                SettingsScrollColumn(
-                    scrollState = scrollController.scrollState,
-                    scrollBehavior = scrollController.scrollBehavior,
-                    contentPadding = PaddingValues(
-                        start = 12.dp,
-                        end = 12.dp,
-                        top = innerPadding.calculateTopPadding() + 8.dp,
-                        bottom = 28.dp + navBarBottomPadding(),
-                    ),
-                ) {
-                    Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                        AppDropdownPreference(
-                            title = tr("acct_set.fab_long_press"),
-                            modifier = Modifier.preferenceFlashTarget("acct.fab_long_press"),
-                            items = longPressItems,
-                            selectedIndex = if (settings.fabLongPressAction == 1) 1 else 0,
-                            onSelectedIndexChange = { onUpdate(settings.copy(fabLongPressAction = if (it == 1) 1 else -1)) },
-                        )
-                        AppDropdownPreference(
-                            title = tr("acct_set.fab_position"),
-                            modifier = Modifier.preferenceFlashTarget("acct.fab_position"),
-                            items = fabPosItems,
-                            selectedIndex = settings.fabPosition.coerceIn(0, 2),
-                            onSelectedIndexChange = { onUpdate(settings.copy(fabPosition = it)) },
-                        )
-                    }
-
-                    CardSection(tr("acct_set.section_accounting")) {
-                        Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                            ArrowPreference(
-                                title = tr("acct_set.preferences"),
-                                modifier = Modifier.preferenceFlashTarget("acct.preferences"),
-                                onClick = onOpenPreferences,
-                            )
-                            ArrowPreference(
-                                title = tr("acct_set.reimbursement"),
-                                modifier = Modifier.preferenceFlashTarget("acct.reimbursement"),
-                                onClick = onOpenReimbursement,
-                            )
-                            ArrowPreference(
-                                title = tr("acct_set.link"),
-                                modifier = Modifier.preferenceFlashTarget("acct.link"),
-                                onClick = onOpenLink,
-                            )
-                            ArrowPreference(title = tr("acct_set.currency_manage"), onClick = onOpenCurrencies)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun CreatePreferencesPage(
-    settings: AccountingSettings,
-    onUpdate: (AccountingSettings) -> Unit,
-    onBack: () -> Unit,
+    onOpenReceivablePayable: () -> Unit,
+    onOpenTemplates: () -> Unit,
     onOpenRemarks: () -> Unit,
     onOpenActionOptions: () -> Unit,
+    onOpenReimbursementSettings: () -> Unit,
+    onOpenLink: () -> Unit,
+    onOpenFeatureSwitches: () -> Unit,
     onShowNotice: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val pageBackground = MiuixTheme.colorScheme.surface
-    val blurActive = LocalBlurActive.current
-    val pageBackdrop = rememberLayerBackdrop(backgroundColor = pageBackground)
-    val scrollController = rememberSettingsScrollController()
     var showResetSheet by remember { mutableStateOf(false) }
 
     val locLauncher = rememberLauncherForActivityResult(
@@ -186,6 +88,15 @@ internal fun CreatePreferencesPage(
         }
     }
 
+    val longPressItems = listOf(
+        tr("acct_set.fab_long_press_unset"),
+        tr("acct_set.fab_long_press_template"),
+    )
+    val fabPosItems = listOf(
+        tr("acct_set.fab_pos_right"),
+        tr("acct_set.fab_pos_center"),
+        tr("acct_set.fab_pos_left"),
+    )
     val typeItems = listOf(
         tr("detail.type.expense"),
         tr("detail.type.income"),
@@ -200,164 +111,182 @@ internal fun CreatePreferencesPage(
         RestartResetKeys.all.filter { it in settings.restartResetItems }.joinToString("、") { resetItemLabel(it) }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = pageBackground,
-        topBar = {
-            StarroadTopAppBar(
-                title = tr("acct_pref.title"),
-                glass = blurActive,
-                pageBackground = pageBackground,
-                backdrop = pageBackdrop,
-                isContentScrolled = scrollController.isScrolled,
-                scrollBehavior = scrollController.scrollBehavior,
-                navigationIcon = {
-                    TopBarIconButton(onClick = onBack, icon = iconBack, contentDescription = tr("common.back"))
-                },
-            )
-        },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (blurActive) Modifier.layerBackdrop(pageBackdrop) else Modifier),
-        ) {
-            CenteredContentBox {
-                SettingsScrollColumn(
-                    scrollState = scrollController.scrollState,
-                    scrollBehavior = scrollController.scrollBehavior,
-                    contentPadding = PaddingValues(
-                        start = 12.dp,
-                        end = 12.dp,
-                        top = innerPadding.calculateTopPadding() + 8.dp,
-                        bottom = 28.dp + navBarBottomPadding(),
-                    ),
-                ) {
-                    Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                        AppDropdownPreference(
-                            title = tr("acct_pref.initial_type"),
-                            modifier = Modifier.preferenceFlashTarget("acct_pref.initial_type"),
-                            items = typeItems,
-                            selectedIndex = settings.initialDetailType.coerceIn(0, 3),
-                            onSelectedIndexChange = { onUpdate(settings.copy(initialDetailType = it)) },
-                        )
-                        AppDropdownPreference(
-                            title = tr("acct_pref.common_cat_count"),
-                            items = catCountLabels,
-                            selectedIndex = catCountOptions.indexOf(settings.commonCategoryCount).coerceAtLeast(0),
-                            onSelectedIndexChange = { onUpdate(settings.copy(commonCategoryCount = catCountOptions[it])) },
-                        )
-                        ArrowPreference(title = tr("acct_pref.remarks"), onClick = onOpenRemarks)
-                        ArrowPreference(title = tr("acct_pref.action_options"), onClick = onOpenActionOptions)
-                        ArrowPreference(
-                            title = tr("acct_pref.restart_reset"),
-                            summary = resetSummary.ifEmpty { null },
-                            onClick = { showResetSheet = true },
-                        )
-                        SwitchPreference(
-                            title = tr("acct_pref.copy_keep_time"),
-                            checked = settings.copyKeepTime,
-                            onCheckedChange = { onUpdate(settings.copy(copyKeepTime = it)) },
-                        )
-                        SwitchPreference(
-                            title = tr("acct_pref.tag_default_multi"),
-                            checked = settings.tagDefaultMulti,
-                            onCheckedChange = { onUpdate(settings.copy(tagDefaultMulti = it)) },
-                        )
-                    }
+    SettingsScaffold(
+        title = tr("settings.accounting"),
+        onBack = onBack,
+    ) {
+        CardSection(tr("acct_set.section_tools")) {
+            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                ArrowPreference(title = tr("more.cycle"), onClick = onOpenCycle)
+                ArrowPreference(title = tr("more.reimburse"), onClick = onOpenReimbursement)
+                ArrowPreference(title = tr("more.receivable_payable"), onClick = onOpenReceivablePayable)
+                ArrowPreference(title = tr("home.quick.template"), onClick = onOpenTemplates)
+            }
+        }
 
-                    CardSection(tr("acct_pref.section_image")) {
-                        Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                            AppDropdownPreference(
-                                title = tr("acct_pref.image_quality"),
-                                modifier = Modifier.preferenceFlashTarget("acct_pref.image_quality"),
-                                items = qualityLabels,
-                                selectedIndex = settings.billImageQuality.coerceIn(0, 1),
-                                onSelectedIndexChange = { onUpdate(settings.copy(billImageQuality = it)) },
-                            )
-                            SwitchPreference(
-                                title = tr("acct_pref.auto_delete_album"),
-                                checked = settings.autoDeleteAlbumPhoto,
-                                onCheckedChange = { onUpdate(settings.copy(autoDeleteAlbumPhoto = it)) },
-                            )
-                        }
-                    }
+        CardSection(tr("acct_set.section_accounting")) {
+            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                ArrowPreference(title = tr("acct_remark.title"), onClick = onOpenRemarks)
+                ArrowPreference(title = tr("acct_action.title"), onClick = onOpenActionOptions)
+                ArrowPreference(
+                    title = tr("acct_set.reimbursement"),
+                    modifier = Modifier.preferenceFlashTarget("acct.reimbursement"),
+                    onClick = onOpenReimbursementSettings,
+                )
+                ArrowPreference(
+                    title = tr("acct_set.link"),
+                    modifier = Modifier.preferenceFlashTarget("acct.link"),
+                    onClick = onOpenLink,
+                )
+                ArrowPreference(
+                    title = tr("features.title"),
+                    modifier = Modifier.preferenceFlashTarget("features.entry"),
+                    onClick = onOpenFeatureSwitches,
+                )
+            }
+        }
 
-                    CardSection(tr("acct_pref.section_memory")) {
-                        Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                            SwitchPreference(
-                                title = tr("acct_pref.auto_remember_account"),
-                                checked = settings.autoRememberAccount,
-                                onCheckedChange = { onUpdate(settings.copy(autoRememberAccount = it)) },
-                            )
-                            SwitchPreference(
-                                title = tr("acct_pref.auto_remember_member"),
-                                checked = settings.autoRememberMember,
-                                onCheckedChange = { onUpdate(settings.copy(autoRememberMember = it)) },
-                            )
-                        }
-                    }
+        CardSection(tr("acct_set.section_create")) {
+            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                AppDropdownPreference(
+                    title = tr("acct_pref.initial_type"),
+                    modifier = Modifier.preferenceFlashTarget("acct_pref.initial_type"),
+                    items = typeItems,
+                    selectedIndex = settings.initialDetailType.coerceIn(0, 3),
+                    onSelectedIndexChange = { onUpdate(settings.copy(initialDetailType = it)) },
+                )
+                AppDropdownPreference(
+                    title = tr("acct_pref.common_cat_count"),
+                    items = catCountLabels,
+                    selectedIndex = catCountOptions.indexOf(settings.commonCategoryCount).coerceAtLeast(0),
+                    onSelectedIndexChange = { onUpdate(settings.copy(commonCategoryCount = catCountOptions[it])) },
+                )
+                ArrowPreference(
+                    title = tr("acct_pref.restart_reset"),
+                    summary = resetSummary.ifEmpty { null },
+                    onClick = { showResetSheet = true },
+                )
+                SwitchPreference(
+                    title = tr("acct_pref.copy_keep_time"),
+                    checked = settings.copyKeepTime,
+                    onCheckedChange = { onUpdate(settings.copy(copyKeepTime = it)) },
+                )
+                SwitchPreference(
+                    title = tr("acct_pref.tag_default_multi"),
+                    checked = settings.tagDefaultMulti,
+                    onCheckedChange = { onUpdate(settings.copy(tagDefaultMulti = it)) },
+                )
+            }
+        }
 
-                    CardSection(tr("acct_pref.section_keyboard")) {
-                        Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                            SwitchPreference(
-                                title = tr("acct_pref.keypad_haptic"),
-                                checked = settings.keypadHaptic,
-                                onCheckedChange = { onUpdate(settings.copy(keypadHaptic = it)) },
-                            )
-                            SwitchPreference(
-                                title = tr("acct_pref.keypad_show_ops"),
-                                checked = settings.keypadShowOperatorsByDefault,
-                                onCheckedChange = { onUpdate(settings.copy(keypadShowOperatorsByDefault = it)) },
-                            )
-                            SwitchPreference(
-                                title = tr("acct_pref.keypad_reverse"),
-                                checked = settings.keypadReverseDigits,
-                                onCheckedChange = { onUpdate(settings.copy(keypadReverseDigits = it)) },
-                            )
-                            AppDropdownPreference(
-                                title = tr("acct_pref.keypad_size"),
-                                items = keySizeLabels,
-                                selectedIndex = if (settings.keypadSizeLarge) 1 else 0,
-                                onSelectedIndexChange = { onUpdate(settings.copy(keypadSizeLarge = it == 1)) },
-                            )
-                        }
-                    }
+        CardSection(tr("acct_set.section_fab")) {
+            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                AppDropdownPreference(
+                    title = tr("acct_set.fab_long_press"),
+                    modifier = Modifier.preferenceFlashTarget("acct.fab_long_press"),
+                    items = longPressItems,
+                    selectedIndex = if (settings.fabLongPressAction == 1) 1 else 0,
+                    onSelectedIndexChange = { onUpdate(settings.copy(fabLongPressAction = if (it == 1) 1 else -1)) },
+                )
+                AppDropdownPreference(
+                    title = tr("acct_set.fab_position"),
+                    modifier = Modifier.preferenceFlashTarget("acct.fab_position"),
+                    items = fabPosItems,
+                    selectedIndex = settings.fabPosition.coerceIn(0, 2),
+                    onSelectedIndexChange = { onUpdate(settings.copy(fabPosition = it)) },
+                )
+            }
+        }
 
-                    CardSection(tr("acct_pref.section_location")) {
-                        Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                            SwitchPreference(
-                                title = tr("acct_pref.save_location"),
-                                modifier = Modifier.preferenceFlashTarget("acct_pref.save_location"),
-                                checked = settings.saveLocation,
-                                onCheckedChange = { enable ->
-                                    if (!enable) {
-                                        onUpdate(settings.copy(saveLocation = false))
-                                    } else {
-                                        val fineOk = ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.ACCESS_FINE_LOCATION,
-                                        ) == PackageManager.PERMISSION_GRANTED
-                                        val coarseOk = ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.ACCESS_COARSE_LOCATION,
-                                        ) == PackageManager.PERMISSION_GRANTED
-                                        if (fineOk || coarseOk) {
-                                            onUpdate(settings.copy(saveLocation = true))
-                                        } else {
-                                            locLauncher.launch(
-                                                arrayOf(
-                                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                                                ),
-                                            )
-                                        }
-                                    }
-                                },
-                            )
+        CardSection(tr("acct_pref.section_keyboard")) {
+            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                SwitchPreference(
+                    title = tr("acct_pref.keypad_haptic"),
+                    checked = settings.keypadHaptic,
+                    onCheckedChange = { onUpdate(settings.copy(keypadHaptic = it)) },
+                )
+                SwitchPreference(
+                    title = tr("acct_pref.keypad_show_ops"),
+                    checked = settings.keypadShowOperatorsByDefault,
+                    onCheckedChange = { onUpdate(settings.copy(keypadShowOperatorsByDefault = it)) },
+                )
+                SwitchPreference(
+                    title = tr("acct_pref.keypad_reverse"),
+                    checked = settings.keypadReverseDigits,
+                    onCheckedChange = { onUpdate(settings.copy(keypadReverseDigits = it)) },
+                )
+                AppDropdownPreference(
+                    title = tr("acct_pref.keypad_size"),
+                    items = keySizeLabels,
+                    selectedIndex = if (settings.keypadSizeLarge) 1 else 0,
+                    onSelectedIndexChange = { onUpdate(settings.copy(keypadSizeLarge = it == 1)) },
+                )
+            }
+        }
+
+        CardSection(tr("acct_pref.section_memory")) {
+            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                SwitchPreference(
+                    title = tr("acct_pref.auto_remember_account"),
+                    checked = settings.autoRememberAccount,
+                    onCheckedChange = { onUpdate(settings.copy(autoRememberAccount = it)) },
+                )
+                SwitchPreference(
+                    title = tr("acct_pref.auto_remember_member"),
+                    checked = settings.autoRememberMember,
+                    onCheckedChange = { onUpdate(settings.copy(autoRememberMember = it)) },
+                )
+            }
+        }
+
+        CardSection(tr("acct_pref.section_image")) {
+            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                AppDropdownPreference(
+                    title = tr("acct_pref.image_quality"),
+                    modifier = Modifier.preferenceFlashTarget("acct_pref.image_quality"),
+                    items = qualityLabels,
+                    selectedIndex = settings.billImageQuality.coerceIn(0, 1),
+                    onSelectedIndexChange = { onUpdate(settings.copy(billImageQuality = it)) },
+                )
+                SwitchPreference(
+                    title = tr("acct_pref.auto_delete_album"),
+                    checked = settings.autoDeleteAlbumPhoto,
+                    onCheckedChange = { onUpdate(settings.copy(autoDeleteAlbumPhoto = it)) },
+                )
+            }
+        }
+
+        CardSection(tr("acct_pref.section_location")) {
+            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                SwitchPreference(
+                    title = tr("acct_pref.save_location"),
+                    modifier = Modifier.preferenceFlashTarget("acct_pref.save_location"),
+                    checked = settings.saveLocation,
+                    onCheckedChange = { enable ->
+                        if (!enable) {
+                            onUpdate(settings.copy(saveLocation = false))
+                        } else {
+                            val fineOk = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            val coarseOk = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.ACCESS_COARSE_LOCATION,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (fineOk || coarseOk) {
+                                onUpdate(settings.copy(saveLocation = true))
+                            } else {
+                                locLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                                    ),
+                                )
+                            }
                         }
-                    }
-                }
+                    },
+                )
             }
         }
     }
@@ -375,7 +304,7 @@ internal fun CreatePreferencesPage(
                 .fillMaxWidth()
                 .padding(top = insets.calculateTopPadding() + 8.dp, bottom = insets.calculateBottomPadding() + 16.dp),
         ) {
-            RestartResetKeys.all.forEachIndexed { idx, key ->
+            RestartResetKeys.all.forEachIndexed { _, key ->
                 val checked = key in settings.restartResetItems
                 Row(
                     modifier = Modifier

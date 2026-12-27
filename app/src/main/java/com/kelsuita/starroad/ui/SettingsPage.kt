@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.kelsuita.starroad.BuildConfig
 import com.kelsuita.starroad.StarroadRoute
 import com.kelsuita.starroad.data.FeatureSwitches
+import com.kelsuita.starroad.data.Languages
 import com.kelsuita.starroad.data.tr
 import com.kelsuita.starroad.domain.SettingsSearchEngine
 import com.kelsuita.starroad.domain.SettingsSearchEntry
@@ -57,111 +60,49 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
- * Shared settings directory used by the settings tab ([MorePage]), single-pane [SettingsPage]
- * and wide-screen dual-pane [TabletSettingsScreen] so grouping & visibility never diverge.
+ * Shared 5-card settings root directory rendered from [SETTINGS_DIRECTORY_ROOTS] with
+ * Starswish-style [SettingsEntryIcon] tiles. Reused verbatim by [SettingsHomeScreen]
+ * (both bottom tab and pushed SettingsRoot) and [TabletSettingsScreen] left pane.
  */
 internal fun LazyListScope.settingsDirectoryItems(
     currentBookName: String,
     developerMode: Boolean,
-    showBudgetFeature: Boolean = false,
-    showDataCard: Boolean = true,
+    features: FeatureSwitches,
     selectedRoot: StarroadRoute? = null,
     onSelectRoot: (StarroadRoute) -> Unit,
-    onOpenBudgetList: () -> Unit = {},
 ) {
-    item(key = "card_book") {
-        Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-            SettingsEntryRow(
-                title = tr("settings.book_data"),
-                endText = currentBookName,
-                selected = selectedRoot == StarroadRoute.BookData,
-                onClick = { onSelectRoot(StarroadRoute.BookData) },
-            )
-            if (showBudgetFeature) {
-                SettingsEntryRow(
-                    title = tr("more.budget"),
-                    selected = false,
-                    onClick = onOpenBudgetList,
-                )
-            }
-        }
-    }
-    item(key = "card_core") {
-        Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-            SettingsEntryRow(
-                title = tr("settings.theme"),
-                selected = selectedRoot == StarroadRoute.ThemeSettings,
-                onClick = { onSelectRoot(StarroadRoute.ThemeSettings) },
-            )
-            SettingsEntryRow(
-                title = tr("settings.accounting"),
-                selected = selectedRoot == StarroadRoute.AccountingSettings,
-                onClick = { onSelectRoot(StarroadRoute.AccountingSettings) },
-            )
-            SettingsEntryRow(
-                title = tr("settings.chart"),
-                selected = selectedRoot == StarroadRoute.ChartSettings,
-                onClick = { onSelectRoot(StarroadRoute.ChartSettings) },
-            )
-            SettingsEntryRow(
-                title = tr("settings.notifications"),
-                selected = selectedRoot == StarroadRoute.Notifications,
-                onClick = { onSelectRoot(StarroadRoute.Notifications) },
-            )
-        }
-    }
-    item(key = "card_security") {
-        Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-            SettingsEntryRow(
-                title = tr("settings.security"),
-                selected = selectedRoot == StarroadRoute.AppLock,
-                onClick = { onSelectRoot(StarroadRoute.AppLock) },
-            )
-            SettingsEntryRow(
-                title = tr("settings.extension"),
-                selected = selectedRoot == StarroadRoute.Extension,
-                onClick = { onSelectRoot(StarroadRoute.Extension) },
-            )
-        }
-    }
-    if (showDataCard) {
-        item(key = "card_data") {
+    val groups = settingsDirectoryCardGroups(developerMode, features)
+    groups.forEachIndexed { cardIndex, nodes ->
+        item(key = "settings_card_$cardIndex") {
             Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                SettingsEntryRow(
-                    title = tr("settings.backup"),
-                    selected = selectedRoot == StarroadRoute.Backup,
-                    onClick = { onSelectRoot(StarroadRoute.Backup) },
-                )
-                SettingsEntryRow(
-                    title = tr("settings.recycle"),
-                    selected = selectedRoot == StarroadRoute.RecycleBin,
-                    onClick = { onSelectRoot(StarroadRoute.RecycleBin) },
-                )
-            }
-        }
-    }
-    item(key = "card_about") {
-        Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-            SettingsEntryRow(
-                title = tr("settings.about"),
-                summary = tr("settings.about_summary", BuildConfig.VERSION_NAME),
-                selected = selectedRoot == StarroadRoute.About,
-                onClick = { onSelectRoot(StarroadRoute.About) },
-            )
-            if (developerMode) {
-                SettingsEntryRow(
-                    title = tr("settings.developer_options"),
-                    modifier = Modifier.preferenceFlashTarget("settings.developer"),
-                    selected = selectedRoot == StarroadRoute.DeveloperOptions,
-                    onClick = { onSelectRoot(StarroadRoute.DeveloperOptions) },
-                )
+                nodes.forEach { node ->
+                    val accent = node.iconAccent ?: SettingsAccents.Blue
+                    val iconVec = node.icon ?: iconSettings
+                    val summary = if (node.route == StarroadRoute.About) {
+                        tr("settings.about_summary", BuildConfig.VERSION_NAME)
+                    } else null
+                    val endText = if (node.route == StarroadRoute.BookData) currentBookName else null
+                    SettingsEntryRow(
+                        title = tr(node.titleKey),
+                        modifier = if (node.route == StarroadRoute.DeveloperOptions) {
+                            Modifier.preferenceFlashTarget("settings.developer")
+                        } else {
+                            Modifier
+                        },
+                        icon = { SettingsEntryIcon(accent, iconVec) },
+                        summary = summary,
+                        endText = endText,
+                        selected = selectedRoot == node.route,
+                        onClick = { onSelectRoot(node.route) },
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * Full-screen Miuix 0.9.5 [GlassSearchOverlay] aligned with Starswish's latest search experience,
+ * Full-screen Miuix 0.9.5 [GlassSearchOverlay] aligned with Starswish's search experience,
  * triggered from the Settings TopAppBar search action button.
  */
 @Composable
@@ -221,7 +162,7 @@ internal fun SettingsSearchOverlay(
             val matches = SettingsSearchEngine.filter(entries, trimmed)
             val byGroup = LinkedHashMap<StarroadRoute, MutableList<SettingsSearchEntry<StarroadRoute>>>()
             for (m in matches) {
-                val root = settingsEffectiveRoot(m.route) ?: StarroadRoute.BookData
+                val root = settingsDisplayRoot(m.route)
                 byGroup.getOrPut(root) { mutableListOf() }.add(m)
             }
             byGroup.entries.map { it.key to it.value.toList() }
@@ -281,10 +222,12 @@ internal fun SettingsSearchOverlay(
                             insideMargin = PaddingValues(0.dp),
                         ) {
                             Column(Modifier.fillMaxWidth()) {
-                                groupEntries.forEach { entry ->
+                                groupEntries.forEachIndexed { idx, entry ->
                                     SettingsSearchResultRow(
+                                        root = root,
                                         entry = entry,
                                         query = trimmed,
+                                        showIcon = idx == 0,
                                         onClick = {
                                             focusManager.clearFocus()
                                             keyboardController?.hide()
@@ -319,8 +262,10 @@ private fun SearchResultWidthSlot(
 
 @Composable
 private fun SettingsSearchResultRow(
+    root: StarroadRoute,
     entry: SettingsSearchEntry<StarroadRoute>,
     query: String,
+    showIcon: Boolean,
     onClick: () -> Unit,
 ) {
     Row(
@@ -330,6 +275,12 @@ private fun SettingsSearchResultRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (showIcon) {
+            SettingsSearchGroupIcon(root)
+            Spacer(Modifier.width(14.dp))
+        } else {
+            Spacer(Modifier.width(42.dp))
+        }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = highlightedMatch(entry.title, query),
@@ -353,9 +304,18 @@ private fun SettingsSearchResultRow(
 }
 
 @Composable
+private fun SettingsSearchGroupIcon(root: StarroadRoute) {
+    val node = settingsRootNodeFor(root)
+    SettingsEntryIcon(
+        accent = node?.iconAccent ?: SettingsAccents.Blue,
+        icon = node?.icon ?: iconSettings,
+    )
+}
+
+@Composable
 private fun highlightedMatch(title: String, query: String): AnnotatedString {
-    val q = query.trim()
     val accent = MiuixTheme.colorScheme.primary
+    val q = query.trim()
     return remember(title, q, accent) {
         if (q.isEmpty()) {
             AnnotatedString(title)
@@ -380,19 +340,22 @@ private fun highlightedMatch(title: String, query: String): AnnotatedString {
 }
 
 /**
- * Single-pane Settings root directory strictly following §5.6 (5 Cards, no group titles,
- * with top-bar search button expanding [SettingsSearchOverlay]).
+ * Single unified Settings root screen used both as the 4th bottom navigation tab (no back button)
+ * and when pushed onto the back stack as [StarroadRoute.SettingsRoot] (with back button).
  */
 @Composable
-internal fun SettingsPage(
+internal fun SettingsHomeScreen(
     currentBookName: String,
     developerMode: Boolean,
     features: FeatureSwitches,
+    wideLayout: Boolean,
     searchExpanded: Boolean,
     onSearchExpandedChange: (Boolean) -> Unit,
-    onBack: () -> Unit,
     onOpenRoute: (StarroadRoute) -> Unit,
     onSelectSearchEntry: (SettingsSearchEntry<StarroadRoute>) -> Unit,
+    showBackButton: Boolean = false,
+    onBack: () -> Unit = {},
+    contentPadding: PaddingValues = PaddingValues(0.dp),
     modifier: Modifier = Modifier,
 ) {
     val pageBackground = MiuixTheme.colorScheme.surface
@@ -400,9 +363,11 @@ internal fun SettingsPage(
     val pageBackdrop = rememberLayerBackdrop(backgroundColor = pageBackground)
     val listState = rememberLazyListState()
     val scrollBehavior = MiuixScrollBehavior()
-    val isScrolled = listState.canScrollBackward
+    val isScrolled by remember(listState, scrollBehavior) {
+        derivedStateOf { listState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
+    }
 
-    val searchEntries = remember(developerMode, features, com.kelsuita.starroad.data.Languages.current) {
+    val searchEntries = remember(developerMode, features, Languages.current) {
         buildSettingsSearchIndex(developerMode, features)
     }
 
@@ -420,11 +385,13 @@ internal fun SettingsPage(
                     isContentScrolled = isScrolled,
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
-                        TopBarIconButton(
-                            onClick = onBack,
-                            icon = iconBack,
-                            contentDescription = tr("common.back"),
-                        )
+                        if (showBackButton) {
+                            TopBarIconButton(
+                                onClick = onBack,
+                                icon = iconBack,
+                                contentDescription = tr("common.back"),
+                            )
+                        }
                     },
                     actions = {
                         TopBarIconButton(
@@ -444,6 +411,7 @@ internal fun SettingsPage(
                 CenteredContentBox {
                     LazyColumn(
                         state = listState,
+                        overscrollEffect = null,
                         modifier = Modifier
                             .fillMaxSize()
                             .scrollEndHaptic()
@@ -453,17 +421,20 @@ internal fun SettingsPage(
                             start = 12.dp,
                             end = 12.dp,
                             top = innerPadding.calculateTopPadding() + 8.dp,
-                            bottom = 24.dp + navBarBottomPadding(),
+                            bottom = maxOf(
+                                innerPadding.calculateBottomPadding(),
+                                contentPadding.calculateBottomPadding(),
+                                navBarBottomPadding(),
+                            ) + 24.dp,
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         settingsDirectoryItems(
                             currentBookName = currentBookName,
                             developerMode = developerMode,
-                            showBudgetFeature = features.budget,
+                            features = features,
                             selectedRoot = null,
                             onSelectRoot = onOpenRoute,
-                            onOpenBudgetList = { onOpenRoute(StarroadRoute.BudgetList) },
                         )
                     }
                 }
@@ -475,7 +446,7 @@ internal fun SettingsPage(
             onDismiss = { onSearchExpandedChange(false) },
             entries = searchEntries,
             blurActive = blurActive,
-            wideLayout = false,
+            wideLayout = wideLayout,
             onSelect = { entry ->
                 onSearchExpandedChange(false)
                 onSelectSearchEntry(entry)

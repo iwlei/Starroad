@@ -93,7 +93,6 @@ internal fun ThemeSettingsPage(
     onOpenNavBar: () -> Unit,
     onOpenCustomHome: () -> Unit,
     onOpenDetailStyle: () -> Unit,
-    onOpenFeatureSwitches: () -> Unit,
 ) {
     val activity = LocalActivity.current
     val pageBackground = MiuixTheme.colorScheme.surface
@@ -250,7 +249,41 @@ internal fun ThemeSettingsPage(
                         }
                     }
 
-                    CardSection(tr("settings.interaction")) {
+                    CardSection(tr("theme.section_data_display")) {
+                        Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                            ArrowPreference(
+                                title = tr("detail_style.title"),
+                                modifier = Modifier.preferenceFlashTarget("detail_style.entry"),
+                                onClick = onOpenDetailStyle,
+                            )
+                            SwitchPreference(
+                                title = tr("theme.hide_system_details"),
+                                modifier = Modifier.preferenceFlashTarget("theme.hide_system_details"),
+                                checked = displaySettings.dataDisplay.hideSystemDetails,
+                                onCheckedChange = {
+                                    onUpdateDisplay(displaySettings.copy(dataDisplay = displaySettings.dataDisplay.copy(hideSystemDetails = it)))
+                                },
+                            )
+                            SwitchPreference(
+                                title = tr("theme.show_record_time"),
+                                modifier = Modifier.preferenceFlashTarget("theme.show_record_time"),
+                                checked = displaySettings.dataDisplay.showRecordTime,
+                                onCheckedChange = {
+                                    onUpdateDisplay(displaySettings.copy(dataDisplay = displaySettings.dataDisplay.copy(showRecordTime = it)))
+                                },
+                            )
+                            SwitchPreference(
+                                title = tr("theme.short_date"),
+                                modifier = Modifier.preferenceFlashTarget("theme.short_date"),
+                                checked = displaySettings.dataDisplay.shortDate,
+                                onCheckedChange = {
+                                    onUpdateDisplay(displaySettings.copy(dataDisplay = displaySettings.dataDisplay.copy(shortDate = it)))
+                                },
+                            )
+                        }
+                    }
+
+                    CardSection(tr("theme.section_home_nav")) {
                         Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
                             ArrowPreference(
                                 title = tr("settings.navigation"),
@@ -258,6 +291,33 @@ internal fun ThemeSettingsPage(
                                 summary = tr("settings.navigation_summary"),
                                 onClick = onOpenNavBar,
                             )
+                            AppDropdownPreference(
+                                title = tr("theme.nav_order"),
+                                modifier = Modifier.preferenceFlashTarget("theme.nav_order"),
+                                items = listOf(
+                                    tr("theme.nav_order_0"),
+                                    tr("theme.nav_order_1"),
+                                    tr("theme.nav_order_2"),
+                                ),
+                                selectedIndex = displaySettings.dataDisplay.navOrderPreset.coerceIn(0, 2),
+                                onSelectedIndexChange = { idx ->
+                                    onUpdateDisplay(
+                                        displaySettings.copy(
+                                            dataDisplay = displaySettings.dataDisplay.copy(navOrderPreset = idx),
+                                        ),
+                                    )
+                                },
+                            )
+                            ArrowPreference(
+                                title = tr("custom_home.title"),
+                                modifier = Modifier.preferenceFlashTarget("custom_home.entry"),
+                                onClick = onOpenCustomHome,
+                            )
+                        }
+                    }
+
+                    CardSection(tr("settings.interaction")) {
+                        Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
                             SwitchPreference(
                                 title = tr("settings.predictive_back"),
                                 modifier = Modifier.preferenceFlashTarget("settings.predictive_back"),
@@ -305,77 +365,6 @@ internal fun ThemeSettingsPage(
                             PageScalePreference(
                                 scale = appearance.uiScale,
                                 onScaleChange = { onUpdateAppearance(appearance.copy(uiScale = it)) },
-                            )
-                        }
-                    }
-
-                    CardSection(tr("theme.section_home_nav")) {
-                        Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                            ArrowPreference(
-                                title = tr("custom_home.title"),
-                                modifier = Modifier.preferenceFlashTarget("custom_home.entry"),
-                                onClick = onOpenCustomHome,
-                            )
-                            AppDropdownPreference(
-                                title = tr("theme.nav_order"),
-                                modifier = Modifier.preferenceFlashTarget("theme.nav_order"),
-                                items = listOf(
-                                    tr("theme.nav_order_0"),
-                                    tr("theme.nav_order_1"),
-                                    tr("theme.nav_order_2"),
-                                ),
-                                selectedIndex = displaySettings.dataDisplay.navOrderPreset.coerceIn(0, 2),
-                                onSelectedIndexChange = { idx ->
-                                    onUpdateDisplay(
-                                        displaySettings.copy(
-                                            dataDisplay = displaySettings.dataDisplay.copy(navOrderPreset = idx),
-                                        ),
-                                    )
-                                },
-                            )
-                        }
-                    }
-
-                    CardSection(tr("theme.section_data_display")) {
-                        Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                            ArrowPreference(
-                                title = tr("detail_style.title"),
-                                modifier = Modifier.preferenceFlashTarget("detail_style.entry"),
-                                onClick = onOpenDetailStyle,
-                            )
-                            SwitchPreference(
-                                title = tr("theme.hide_system_details"),
-                                modifier = Modifier.preferenceFlashTarget("theme.hide_system_details"),
-                                checked = displaySettings.dataDisplay.hideSystemDetails,
-                                onCheckedChange = {
-                                    onUpdateDisplay(displaySettings.copy(dataDisplay = displaySettings.dataDisplay.copy(hideSystemDetails = it)))
-                                },
-                            )
-                            SwitchPreference(
-                                title = tr("theme.show_record_time"),
-                                modifier = Modifier.preferenceFlashTarget("theme.show_record_time"),
-                                checked = displaySettings.dataDisplay.showRecordTime,
-                                onCheckedChange = {
-                                    onUpdateDisplay(displaySettings.copy(dataDisplay = displaySettings.dataDisplay.copy(showRecordTime = it)))
-                                },
-                            )
-                            SwitchPreference(
-                                title = tr("theme.short_date"),
-                                modifier = Modifier.preferenceFlashTarget("theme.short_date"),
-                                checked = displaySettings.dataDisplay.shortDate,
-                                onCheckedChange = {
-                                    onUpdateDisplay(displaySettings.copy(dataDisplay = displaySettings.dataDisplay.copy(shortDate = it)))
-                                },
-                            )
-                        }
-                    }
-
-                    CardSection(tr("theme.section_features")) {
-                        Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
-                            ArrowPreference(
-                                title = tr("features.title"),
-                                modifier = Modifier.preferenceFlashTarget("features.entry"),
-                                onClick = onOpenFeatureSwitches,
                             )
                         }
                     }

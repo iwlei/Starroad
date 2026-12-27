@@ -68,7 +68,7 @@ internal fun TabletSettingsScreen(
     onSearchExpandedChange: (Boolean) -> Unit,
     deps: SettingsDetailDependencies,
     onExitSettings: () -> Unit,
-    onOpenBudgetList: () -> Unit = {},
+    onOpenExternalRoute: (StarroadRoute) -> Unit = {},
     modifier: Modifier = Modifier,
     railInset: Dp = 0.dp,
     contentPaneWidth: Dp = 0.dp,
@@ -208,14 +208,13 @@ internal fun TabletSettingsScreen(
                                 settingsDirectoryItems(
                                     currentBookName = currentBookName,
                                     developerMode = developerMode,
-                                    showBudgetFeature = features.budget,
+                                    features = features,
                                     selectedRoot = activeRoot,
                                     onSelectRoot = { root ->
                                         if (paneStack.size != 1 || paneStack.firstOrNull() != root) {
                                             replacePaneStack(listOf(root))
                                         }
                                     },
-                                    onOpenBudgetList = onOpenBudgetList,
                                 )
                             }
                         }
@@ -251,7 +250,9 @@ internal fun TabletSettingsScreen(
                                 deps = deps,
                                 swipeDismiss = paneSwipeDir,
                                 onNavigate = { next ->
-                                    if (next in SETTINGS_SECONDARY_ROOTS) {
+                                    if (!isSettingsDetailRoute(next)) {
+                                        onOpenExternalRoute(next)
+                                    } else if (next in SETTINGS_SECONDARY_ROOTS) {
                                         replacePaneStack(listOf(next))
                                     } else if (next !in paneStack) {
                                         paneStack.add(next)
@@ -276,9 +277,9 @@ internal fun TabletSettingsScreen(
             blurActive = blurActive,
             wideLayout = true,
             onSelect = { entry ->
-                if (entry.route == StarroadRoute.BudgetList) {
+                if (!isSettingsDetailRoute(entry.route)) {
                     onSearchExpandedChange(false)
-                    onOpenBudgetList()
+                    onOpenExternalRoute(entry.route)
                 } else {
                     val chain = settingsRouteChain(entry.route)
                     replacePaneStack(chain)

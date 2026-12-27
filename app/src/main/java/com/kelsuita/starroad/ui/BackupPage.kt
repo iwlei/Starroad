@@ -81,6 +81,7 @@ internal fun BackupPage(
     onBack: () -> Unit,
     onOpenLocalBackup: () -> Unit,
     onOpenWebDavBackup: () -> Unit,
+    onOpenRecycleBin: () -> Unit = {},
     onShowNotice: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -363,6 +364,28 @@ internal fun BackupPage(
                                     onClick = { csvPicker.launch(arrayOf("text/*", "application/csv", "*/*")) },
                                 )
                             }
+                        }
+                    }
+
+                    item(key = "backup_recycle_bin") {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = AppCardRadius,
+                            insideMargin = PaddingValues(0.dp),
+                        ) {
+                            ArrowPreference(
+                                title = tr("settings.recycle"),
+                                summary = tr("backup.recycle_summary"),
+                                startAction = {
+                                    Icon(
+                                        imageVector = iconDelete,
+                                        contentDescription = null,
+                                        modifier = Modifier.padding(end = 16.dp),
+                                        tint = MiuixTheme.colorScheme.onSurface,
+                                    )
+                                },
+                                onClick = onOpenRecycleBin,
+                            )
                         }
                     }
 

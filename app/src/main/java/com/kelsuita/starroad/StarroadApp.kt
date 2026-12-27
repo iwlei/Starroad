@@ -91,14 +91,13 @@ import com.kelsuita.starroad.ui.HomePage
 import com.kelsuita.starroad.ui.LocalBlurActive
 import com.kelsuita.starroad.ui.LocalModalBackdrop
 import com.kelsuita.starroad.ui.LocalRailInset
-import com.kelsuita.starroad.ui.MorePage
 import com.kelsuita.starroad.ui.PreferenceFlash
 import com.kelsuita.starroad.ui.QuickSyncConflictDialog
 import com.kelsuita.starroad.ui.ReceivablePayablePage
 import com.kelsuita.starroad.ui.ReimbursementPage
 import com.kelsuita.starroad.ui.SETTINGS_SECONDARY_ROOTS
 import com.kelsuita.starroad.ui.SettingsDetailDependencies
-import com.kelsuita.starroad.ui.SettingsPage
+import com.kelsuita.starroad.ui.SettingsHomeScreen
 import com.kelsuita.starroad.ui.StarroadNavigationBar
 import com.kelsuita.starroad.ui.TabletSettingsScreen
 import com.kelsuita.starroad.ui.TemplateEditPage
@@ -605,7 +604,10 @@ internal fun StarroadApp(
     val railSelectedIndex = if (topRoute != null && topRoute != StarroadRoute.Root) {
         when {
             topRoute == StarroadRoute.SettingsRoot || isSettingsDetailRoute(topRoute) -> moreTabIndex
-            topRoute is StarroadRoute.AccountDetail || topRoute is StarroadRoute.AccountEdit || topRoute == StarroadRoute.AccountSort ->
+            topRoute is StarroadRoute.AccountDetail ||
+                topRoute is StarroadRoute.AccountEdit ||
+                topRoute == StarroadRoute.AccountSort ||
+                topRoute == StarroadRoute.AssetReport ->
                 tabOrder.indexOf(1).coerceAtLeast(0)
             topRoute == StarroadRoute.Calendar || topRoute == StarroadRoute.DetailSearch || topRoute is StarroadRoute.DetailList ->
                 tabOrder.indexOf(0).coerceAtLeast(0)
@@ -984,22 +986,19 @@ internal fun StarroadApp(
                                         },
                                         contentPadding = shellPadding,
                                     )
-                                    else -> MorePage(
+                                    else -> SettingsHomeScreen(
                                         currentBookName = currentBook?.name ?: tr("common.default_book"),
                                         developerMode = developerMode,
                                         features = displaySettings.features,
                                         wideLayout = wideLayout,
                                         searchExpanded = moreSearchExpanded,
                                         onSearchExpandedChange = { moreSearchExpanded = it },
-                                        onOpenAutoAccounting = { openSettingsEntry(StarroadRoute.AutoAccounting) },
-                                        onOpenCycle = { pushRoute(StarroadRoute.CycleList) },
-                                        onOpenReimbursement = { pushRoute(StarroadRoute.Reimbursement) },
-                                        onOpenReceivablePayable = { pushRoute(StarroadRoute.ReceivablePayable()) },
-                                        onOpenBudget = { pushRoute(StarroadRoute.BudgetList) },
-                                        onOpenTemplates = { pushRoute(StarroadRoute.TemplateList) },
-                                        onOpenBackup = { openSettingsEntry(StarroadRoute.Backup) },
-                                        onOpenRecycle = { openSettingsEntry(StarroadRoute.RecycleBin) },
                                         onOpenRoute = ::openSettingsEntry,
+                                        onSelectSearchEntry = { entry ->
+                                            openSettingsEntry(entry.route)
+                                            entry.flashKey?.let(PreferenceFlash::trigger)
+                                        },
+                                        showBackButton = false,
                                         contentPadding = shellPadding,
                                     )
                                 }
@@ -1557,7 +1556,7 @@ internal fun StarroadApp(
                                     settingsRootFromFlattenedTab = false
                                     backStack.removeLastOrNull()
                                 },
-                                onOpenBudgetList = { pushRoute(StarroadRoute.BudgetList) },
+                                onOpenExternalRoute = ::pushRoute,
                                 railInset = railInset,
                                 contentPaneWidth = contentPaneWidth,
                                 cutoutStart = cutoutStart,
@@ -1570,18 +1569,20 @@ internal fun StarroadApp(
                                 glassRailCollapsedStart = glassRailState.collapsedStart,
                             )
                         } else {
-                            SettingsPage(
+                            SettingsHomeScreen(
                                 currentBookName = currentBook?.name ?: tr("common.default_book"),
                                 developerMode = developerMode,
                                 features = displaySettings.features,
+                                wideLayout = false,
                                 searchExpanded = settingsSearchExpanded,
                                 onSearchExpandedChange = { settingsSearchExpanded = it },
-                                onBack = { backStack.removeLastOrNull() },
                                 onOpenRoute = ::pushRoute,
                                 onSelectSearchEntry = { entry ->
                                     pushRoute(entry.route)
                                     entry.flashKey?.let(PreferenceFlash::trigger)
                                 },
+                                showBackButton = true,
+                                onBack = { backStack.removeLastOrNull() },
                             )
                         }
                     }

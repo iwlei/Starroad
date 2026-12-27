@@ -6,11 +6,15 @@ import com.kelsuita.starroad.domain.SettingsSearchEntry
 import com.kelsuita.starroad.ui.SETTINGS_SECONDARY_ROOTS
 import com.kelsuita.starroad.ui.buildSettingsSearchIndex
 import com.kelsuita.starroad.ui.isSettingsDetailRoute
+import com.kelsuita.starroad.ui.settingsDirectoryCardGroups
+import com.kelsuita.starroad.ui.settingsDisplayRoot
 import com.kelsuita.starroad.ui.settingsEffectiveRoot
+import com.kelsuita.starroad.ui.settingsPageTitle
 import com.kelsuita.starroad.ui.settingsParentRoot
 import com.kelsuita.starroad.ui.settingsRouteChain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,21 +22,40 @@ import org.junit.Test
 class Stage2DRulesTest {
 
     @Test
-    fun secondaryRootsAndParentMappingsAreComplete() {
+    fun secondaryRootsAndParentMappingsAreDerivedFromDirectoryTree() {
         val expectedRoots = setOf(
             StarroadRoute.BookData,
-            StarroadRoute.ThemeSettings,
             StarroadRoute.AccountingSettings,
             StarroadRoute.ChartSettings,
+            StarroadRoute.ThemeSettings,
             StarroadRoute.Notifications,
-            StarroadRoute.AppLock,
             StarroadRoute.Extension,
+            StarroadRoute.AppLock,
             StarroadRoute.Backup,
-            StarroadRoute.RecycleBin,
             StarroadRoute.About,
             StarroadRoute.DeveloperOptions,
         )
         assertEquals(expectedRoots, SETTINGS_SECONDARY_ROOTS)
+
+        // 5 root cards in declared order
+        val cardsWithDev = settingsDirectoryCardGroups(developerMode = true, features = FeatureSwitches())
+        assertEquals(5, cardsWithDev.size)
+        assertEquals(listOf(StarroadRoute.BookData), cardsWithDev[0].map { it.route })
+        assertEquals(
+            listOf(
+                StarroadRoute.AccountingSettings,
+                StarroadRoute.ChartSettings,
+                StarroadRoute.ThemeSettings,
+                StarroadRoute.Notifications,
+            ),
+            cardsWithDev[1].map { it.route },
+        )
+        assertEquals(listOf(StarroadRoute.Extension, StarroadRoute.AppLock), cardsWithDev[2].map { it.route })
+        assertEquals(listOf(StarroadRoute.Backup), cardsWithDev[3].map { it.route })
+        assertEquals(listOf(StarroadRoute.About, StarroadRoute.DeveloperOptions), cardsWithDev[4].map { it.route })
+
+        val cardsNoDev = settingsDirectoryCardGroups(developerMode = false, features = FeatureSwitches())
+        assertEquals(listOf(StarroadRoute.About), cardsNoDev[4].map { it.route })
 
         for (root in SETTINGS_SECONDARY_ROOTS) {
             assertNull("Secondary root should not have parent: $root", settingsParentRoot(root))
@@ -44,15 +67,16 @@ class Stage2DRulesTest {
         val expectedParents: Map<StarroadRoute, StarroadRoute> = mapOf(
             StarroadRoute.BookManage to StarroadRoute.BookData,
             StarroadRoute.CategoryManage(0) to StarroadRoute.BookData,
+            StarroadRoute.CategoryManage(1) to StarroadRoute.BookData,
             StarroadRoute.TagManage to StarroadRoute.BookData,
             StarroadRoute.ShopManage to StarroadRoute.BookData,
             StarroadRoute.MemberManage to StarroadRoute.BookData,
             StarroadRoute.CurrencyManage to StarroadRoute.BookData,
+            StarroadRoute.CustomFont to StarroadRoute.ThemeSettings,
             StarroadRoute.NavBarSettings to StarroadRoute.ThemeSettings,
             StarroadRoute.CustomHome to StarroadRoute.ThemeSettings,
             StarroadRoute.DetailListStyle to StarroadRoute.ThemeSettings,
-            StarroadRoute.FeatureSwitches to StarroadRoute.ThemeSettings,
-            StarroadRoute.CreatePreferences to StarroadRoute.AccountingSettings,
+            StarroadRoute.FeatureSwitches to StarroadRoute.AccountingSettings,
             StarroadRoute.RemarkSettings to StarroadRoute.AccountingSettings,
             StarroadRoute.CommonRemarkManage to StarroadRoute.AccountingSettings,
             StarroadRoute.ActionOptions to StarroadRoute.AccountingSettings,
@@ -61,8 +85,10 @@ class Stage2DRulesTest {
             StarroadRoute.CustomChartHome to StarroadRoute.ChartSettings,
             StarroadRoute.LocalBackup to StarroadRoute.Backup,
             StarroadRoute.WebDavBackup to StarroadRoute.Backup,
+            StarroadRoute.RecycleBin to StarroadRoute.Backup,
             StarroadRoute.UrlSchemeDocs to StarroadRoute.Extension,
             StarroadRoute.AutoAccounting to StarroadRoute.Extension,
+            StarroadRoute.Contributors to StarroadRoute.About,
             StarroadRoute.Credits to StarroadRoute.About,
         )
         for ((child, parent) in expectedParents) {
@@ -73,11 +99,10 @@ class Stage2DRulesTest {
             assertEquals(child, settingsRouteChain(child).last())
         }
 
-        // Deep accounting sub-routes preserve full breadcrumb stack.
+        // Flattened accounting: only CommonRemarkManage is level 3; ActionOptions is level 2.
         assertEquals(
             listOf(
                 StarroadRoute.AccountingSettings,
-                StarroadRoute.CreatePreferences,
                 StarroadRoute.RemarkSettings,
                 StarroadRoute.CommonRemarkManage,
             ),
@@ -86,11 +111,20 @@ class Stage2DRulesTest {
         assertEquals(
             listOf(
                 StarroadRoute.AccountingSettings,
-                StarroadRoute.CreatePreferences,
                 StarroadRoute.ActionOptions,
             ),
             settingsRouteChain(StarroadRoute.ActionOptions),
         )
+
+        // CategoryManage resolves distinct titles instead of BookData's title.
+        assertNotEquals(settingsPageTitle(StarroadRoute.BookData), settingsPageTitle(StarroadRoute.CategoryManage(0)))
+        assertNotEquals(settingsPageTitle(StarroadRoute.CategoryManage(0)), settingsPageTitle(StarroadRoute.CategoryManage(1)))
+
+        // External business routes stay outside settings detail pane, yet map to visual group root for search.
+        assertFalse(isSettingsDetailRoute(StarroadRoute.BudgetList))
+        assertEquals(StarroadRoute.BookData, settingsDisplayRoot(StarroadRoute.BudgetList))
+        assertFalse(isSettingsDetailRoute(StarroadRoute.CycleList))
+        assertEquals(StarroadRoute.AccountingSettings, settingsDisplayRoot(StarroadRoute.CycleList))
 
         // Non-settings routes stay outside settings hierarchy.
         assertNull(settingsEffectiveRoot(StarroadRoute.Root))
@@ -101,10 +135,10 @@ class Stage2DRulesTest {
     @Test
     fun searchEngineFiltersTokensAndRanksExactTitleFirst() {
         val entries = listOf(
-            SettingsSearchEntry("k1", "自定义主题配色", "主题与显示", listOf("莫奈"), "theme_sub"),
-            SettingsSearchEntry("k2", "莫奈", "主题与显示", listOf("monet", "动态取色"), "monet_exact"),
-            SettingsSearchEntry("k3", "云盘备份", "数据备份与恢复", listOf("坚果云", "WebDAV", "同步"), "webdav"),
-            SettingsSearchEntry("k4", "小星导入", "数据备份与恢复", listOf(".lch", "迁移"), "lch"),
+            SettingsSearchEntry("k1", "自定义主题配色", "外观与交互", listOf("莫奈"), "theme_sub"),
+            SettingsSearchEntry("k2", "莫奈", "外观与交互", listOf("monet", "动态取色"), "monet_exact"),
+            SettingsSearchEntry("k3", "云盘备份", "数据管理", listOf("坚果云", "WebDAV", "同步"), "webdav"),
+            SettingsSearchEntry("k4", "小星导入", "数据管理", listOf(".lch", "迁移"), "lch"),
             SettingsSearchEntry("k5", "生物识别", "安全与隐私", listOf("指纹", "面容"), "bio"),
         )
 
@@ -127,6 +161,13 @@ class Stage2DRulesTest {
 
     @Test
     fun searchIndexGatesDeveloperModeAndFeatureSwitches() {
+        val allowedExternal = setOf(
+            StarroadRoute.BudgetList,
+            StarroadRoute.CycleList,
+            StarroadRoute.Reimbursement,
+            StarroadRoute.ReceivablePayable(),
+            StarroadRoute.TemplateList,
+        )
         val fullIndex = buildSettingsSearchIndex(
             developerMode = true,
             features = FeatureSwitches(),
@@ -134,11 +175,13 @@ class Stage2DRulesTest {
         assertEquals(fullIndex.size, fullIndex.map { it.key }.toSet().size)
         for (entry in fullIndex) {
             assertTrue(
-                "Route must be in settings hierarchy or BudgetList: ${entry.route}",
-                isSettingsDetailRoute(entry.route) || entry.route == StarroadRoute.BudgetList,
+                "Route must be in settings hierarchy or allowed external tool: ${entry.route}",
+                isSettingsDetailRoute(entry.route) || entry.route in allowedExternal,
             )
         }
         assertTrue(fullIndex.any { it.route == StarroadRoute.BudgetList })
+        assertTrue(fullIndex.any { it.route == StarroadRoute.RecycleBin })
+        assertTrue(fullIndex.any { it.route == StarroadRoute.FeatureSwitches })
         assertTrue(fullIndex.any { it.route == StarroadRoute.DeveloperOptions })
         assertTrue(fullIndex.any { it.flashKey == "settings.liquid_bar_blur" })
 
