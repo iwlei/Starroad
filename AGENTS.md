@@ -167,6 +167,7 @@ $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 ## 5. Git 提交与推送规范
 
 1. **原子化提交（强制）**：每个独立改动（单个功能、单个修复或单个重构点）必须分开单独 commit，禁止将多个不相关或可拆分的改动打包进同一个大 commit。
+   - **禁止用 PowerShell heredoc 管道写中文**：PowerShell 5.1 的 `@'...'@ | python -` 会按系统 ANSI 代码页转换标准输入，中文字面量会变成 `????` 写入源码/i18n/文档。含中文的文件必须使用 UTF-8 安全的 `write` / `edit` 工具，或先用 `write` 写出 UTF-8 脚本文件再执行；提交前用 `git grep -n '????'` 检查确认没有乱码。
 2. **默认仅本地提交，不推远端**：除非用户明确要求推送，否则只做本地 `git commit`，不要推送到 GitHub (`origin`) 或 Gitee (`gitee`)。用户明确要求推送时，再同步推送双远端：GitHub 需要本地代理 `http://127.0.0.1:7897`，Gitee 直连：
 
 ```powershell
