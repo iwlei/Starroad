@@ -95,6 +95,7 @@ internal fun AssetReportPage(
     baseCurrencyId: Int,
     netAssets: NetAssetsSummary,
     pendingReimburseAssetsCents: Long,
+    includePendingReimbursement: Boolean = false,
     amountsHidden: Boolean,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -188,6 +189,7 @@ internal fun AssetReportPage(
         currencies,
         baseCurrencyId,
         prefs.balanceByYear,
+        includePendingReimbursement,
     ) {
         AssetReportEngine.computeNetAssetsHistory(
             accounts = accounts,
@@ -196,12 +198,19 @@ internal fun AssetReportPage(
             currencies = currencies,
             baseCurrencyId = baseCurrencyId,
             byYear = prefs.balanceByYear,
+            includePendingReimbursement = includePendingReimbursement,
         )
     }
     val chartPoints = remember(historyChronological, prefs.balanceByYear) {
         if (prefs.balanceByYear) historyChronological else historyChronological.takeLast(12)
     }
     val historyReversed = remember(historyChronological) { historyChronological.asReversed() }
+    var visibleHistoryCount by remember(prefs.balanceByYear, historyReversed.size) {
+        mutableIntStateOf(12)
+    }
+    val displayedHistory = remember(historyReversed, visibleHistoryCount) {
+        historyReversed.take(visibleHistoryCount)
+    }
 
     val assetPalette = rememberChartPalette(isExpense = false)
     val debtPalette = rememberChartPalette(isExpense = true)
@@ -445,7 +454,7 @@ internal fun AssetReportPage(
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     )
                                 }
-                                historyReversed.forEach { row ->
+                                displayedHistory.forEach { row ->
                                     val changeColor = when {
                                         row.changeCents > 0L -> incColor
                                         row.changeCents < 0L -> expColor
@@ -494,6 +503,22 @@ internal fun AssetReportPage(
                                             color = MiuixTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                val remainingCount = historyReversed.size - displayedHistory.size
+                                if (remainingCount > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { visibleHistoryCount += 24 }
+                                            .padding(vertical = 12.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = tr("asset_report.load_more", remainingCount),
+                                            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                                            color = MiuixTheme.colorScheme.primary,
                                         )
                                     }
                                 }

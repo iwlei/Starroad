@@ -32,7 +32,11 @@ data class NetAssetHistoryPoint(
  * Pure domain calculators for the Xiaoxing-aligned Asset Report (`AssetReportPage`):
  * - Asset composition pie breakdown (by account or by account type, optional pending reimbursement).
  * - Debt composition pie breakdown (by account or by account type).
+ * - Sign-split rule: among net-asset-included accounts, any positive balance contributes to assets
+ *   and any negative balance (abs) contributes to debt so totals always equal the sum of slices.
  * - Monthly / yearly net-assets trend & historical period delta table anchored to current net assets.
+ * - Multi-currency convention: current exchange-rate restatement (both current balances and
+ *   historical account deltas are converted via current [currencies] rates to avoid phantom FX jumps).
  */
 object AssetReportEngine {
     private val DATE_FMT = DateTimeFormatter.ofPattern("yyyy.MM.dd")
@@ -63,11 +67,11 @@ object AssetReportEngine {
                 val accRate = currencies[a.currencyId]?.rate?.takeIf { it > 0.0 } ?: 1.0
                 Money.convert(raw, accRate, baseRate)
             }
-            if (baseBal >= 0L || (a.type != 2 && a.type != 7)) {
+            if (baseBal > 0L) {
                 totalAssets += baseBal
                 if (byType) {
                     byTypeMap[a.type] = (byTypeMap[a.type] ?: 0L) + baseBal
-                } else if (baseBal > 0L) {
+                } else {
                     rawSlices += a.name to baseBal
                 }
             }
@@ -111,7 +115,7 @@ object AssetReportEngine {
                 val accRate = currencies[a.currencyId]?.rate?.takeIf { it > 0.0 } ?: 1.0
                 Money.convert(raw, accRate, baseRate)
             }
-            if (baseBal < 0L && (a.type == 2 || a.type == 7)) {
+            if (baseBal < 0L) {
                 val debt = -baseBal
                 totalDebt += debt
                 if (byType) {
@@ -135,6 +139,10 @@ object AssetReportEngine {
     /**
      * Computes chronological monthly or yearly net-assets history from the earliest active detail
      * affecting net-asset accounts up to [nowMs], anchored to [currentNetAssetsCents].
+     *
+     * When [includePendingReimbursement] is true, models pending-reimbursement receivable creation
+     * at expense date and clearance at linked settlement receipt date(s) so historical periods only
+     * include the pending reimbursement balance that existed at that time.
      */
     fun computeNetAssetsHistory(
         accounts: List<AccountEntity>,
@@ -143,6 +151,7 @@ object AssetReportEngine {
         currencies: Map<Int, CurrencyEntity>,
         baseCurrencyId: Int,
         byYear: Boolean,
+        includePendingReimbursement: Boolean = false,
         nowMs: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): List<NetAssetHistoryPoint> {
@@ -156,6 +165,15 @@ object AssetReportEngine {
         val monthDeltas = HashMap<YearMonth, Long>()
         val yearDeltas = HashMap<Int, Long>()
 
+        fun addDelta(dDate: LocalDate, delta: Long) {
+            if (dDate.isAfter(today)) return
+            if (minDate == null || dDate.isBefore(minDate)) minDate = dDate
+            if (delta == 0L) return
+            val ym = YearMonth.from(dDate)
+            monthDeltas[ym] = (monthDeltas[ym] ?: 0L) + delta
+            yearDeltas[dDate.year] = (yearDeltas[dDate.year] ?: 0L) + delta
+        }
+
         for (d in allDetails) {
             if (d.isDeleted != 0 || d.isPre != 0) continue
             val acc1 = included[d.accountId]
@@ -164,7 +182,6 @@ object AssetReportEngine {
 
             val dDate = Instant.ofEpochMilli(d.timeMs).atZone(zoneId).toLocalDate()
             if (dDate.isAfter(today)) continue
-            if (minDate == null || dDate.isBefore(minDate)) minDate = dDate
 
             var deltaBase = 0L
             if (acc1 != null) {
@@ -190,9 +207,81 @@ object AssetReportEngine {
                 deltaBase += amt2Base
             }
 
-            val ym = YearMonth.from(dDate)
-            monthDeltas[ym] = (monthDeltas[ym] ?: 0L) + deltaBase
-            yearDeltas[dDate.year] = (yearDeltas[dDate.year] ?: 0L) + deltaBase
+            addDelta(dDate, deltaBase)
+        }
+
+        if (includePendingReimbursement) {
+            val activeNonPre = allDetails.filter { d ->
+                d.isDeleted == 0 && d.isPre == 0 &&
+                    !Instant.ofEpochMilli(d.timeMs).atZone(zoneId).toLocalDate().isAfter(today)
+            }
+            val consumedReceiptIds = HashSet<Long>()
+
+            // 1) Pending expenses (bx == 1): sum of receivable deltas across history == remainingCents(d)
+            for (d in activeNonPre) {
+                if (d.detailType != 0 || d.bx != 1 || d.accountId !in included) continue
+                val dDate = Instant.ofEpochMilli(d.timeMs).atZone(zoneId).toLocalDate()
+                val remaining = ReimbursementEngine.remainingCents(d)
+                val receipts = ReimbursementEngine.linkedSettlementDetails(d, activeNonPre)
+                    .filter { it.detailType == 1 && it.bx == 2 && it.id !in consumedReceiptIds }
+                val receiptSum = receipts.sumOf { it.amountCents }
+                if (receipts.isNotEmpty() && receiptSum == d.bxAmountCents && receiptSum > 0L) {
+                    addDelta(dDate, remaining + receiptSum)
+                    for (r in receipts) {
+                        consumedReceiptIds += r.id
+                        val rDate = Instant.ofEpochMilli(r.timeMs).atZone(zoneId).toLocalDate()
+                        addDelta(rDate, -r.amountCents)
+                    }
+                } else if (remaining > 0L) {
+                    addDelta(dDate, remaining)
+                }
+            }
+
+            // 2) Completed expenses (bx == 2): group by linkId to avoid double-counting batch receipts
+            val completedExpenses = activeNonPre.filter {
+                it.detailType == 0 && it.bx == 2 && it.accountId in included
+            }
+            val byLink = completedExpenses.filter { it.linkId > 0L }.groupBy { it.linkId }
+            val unlinkedCompleted = completedExpenses.filter { it.linkId <= 0L }
+
+            for ((_, groupExpenses) in byLink) {
+                val receipts = groupExpenses
+                    .flatMap { ReimbursementEngine.linkedSettlementDetails(it, activeNonPre) }
+                    .filter { it.detailType == 1 && it.bx == 2 && it.id !in consumedReceiptIds }
+                    .distinctBy { it.id }
+                val receiptSum = receipts.sumOf { it.amountCents }
+                if (receiptSum <= 0L) continue
+                val expWeights = groupExpenses.map { it to ReimbursementEngine.completedCents(it) }
+                    .filter { it.second > 0L }
+                val weightSum = expWeights.sumOf { it.second }
+                if (weightSum <= 0L) continue
+                var allocated = 0L
+                expWeights.forEachIndexed { idx, (exp, weight) ->
+                    val credit = if (idx == expWeights.lastIndex) {
+                        receiptSum - allocated
+                    } else {
+                        ((receiptSum.toDouble() * weight.toDouble()) / weightSum.toDouble()).toLong()
+                    }
+                    allocated += credit
+                    addDelta(Instant.ofEpochMilli(exp.timeMs).atZone(zoneId).toLocalDate(), credit)
+                }
+                for (r in receipts) {
+                    consumedReceiptIds += r.id
+                    addDelta(Instant.ofEpochMilli(r.timeMs).atZone(zoneId).toLocalDate(), -r.amountCents)
+                }
+            }
+
+            for (exp in unlinkedCompleted) {
+                val receipts = ReimbursementEngine.linkedSettlementDetails(exp, activeNonPre)
+                    .filter { it.detailType == 1 && it.bx == 2 && it.id !in consumedReceiptIds }
+                val receiptSum = receipts.sumOf { it.amountCents }
+                if (receiptSum <= 0L) continue
+                addDelta(Instant.ofEpochMilli(exp.timeMs).atZone(zoneId).toLocalDate(), receiptSum)
+                for (r in receipts) {
+                    consumedReceiptIds += r.id
+                    addDelta(Instant.ofEpochMilli(r.timeMs).atZone(zoneId).toLocalDate(), -r.amountCents)
+                }
+            }
         }
 
         val earliest = minDate ?: return emptyList()

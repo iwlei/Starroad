@@ -136,4 +136,81 @@ class AssetReportEngineTest {
         assertEquals("2026.01.20", yearly[1].dateLabel)
         assertEquals(130_000L, yearly[1].netAssetsCents)
     }
+
+    @Test
+    fun negativeNonCreditAccountRoutesToDebtBreakdown() {
+        val accounts = listOf(
+            AccountEntity(id = 1, name = "现金", type = 0, isRecordNetAssets = 1),
+            AccountEntity(id = 2, name = "储蓄卡", type = 1, isRecordNetAssets = 1),
+        )
+        val balances = mapOf(1L to -5_000L, 2L to 20_000L)
+        val currencies = mapOf(0 to CurrencyEntity(id = 0, code = "CNY", name = "人民币", rate = 1.0))
+
+        val assets = AssetReportEngine.computeAssetBreakdown(
+            accounts = accounts,
+            balances = balances,
+            currencies = currencies,
+            baseCurrencyId = 0,
+            pendingReimburseAssetsCents = 0L,
+            byType = false,
+            maxSlices = 6,
+            otherLabel = "其他",
+            pendingReimburseLabel = "待报销",
+            typeLabelProvider = { "type_$it" },
+        )
+        assertEquals(20_000L, assets.totalCents)
+        assertEquals(assets.totalCents, assets.slices.sumOf { it.amountCents })
+
+        val debts = AssetReportEngine.computeDebtBreakdown(
+            accounts = accounts,
+            balances = balances,
+            currencies = currencies,
+            baseCurrencyId = 0,
+            byType = false,
+            maxSlices = 6,
+            otherLabel = "其他",
+            typeLabelProvider = { "type_$it" },
+        )
+        assertEquals(5_000L, debts.totalCents)
+        assertEquals(debts.totalCents, debts.slices.sumOf { it.amountCents })
+        assertEquals("现金", debts.slices[0].label)
+    }
+
+    @Test
+    fun netAssetsHistoryModelsPendingAndSettledReimbursementByDate() {
+        val accounts = listOf(
+            AccountEntity(id = 1, name = "储蓄卡", type = 1, isRecordNetAssets = 1),
+        )
+        // Nov: +1000 income (balance 1000, net 1000)
+        // Dec: -100 pending expense bx=1 (balance 900 + pending 100 = net 1000, Nov stays 1000!)
+        // Jan: -200 reimbursable expense bx=2 settled in Feb (+200 receipt bx=2) -> net stays 1000 across Dec/Jan/Feb
+        val details = listOf(
+            DetailEntity(id = 1, bookId = 1, detailType = 1, amountCents = 100_000L, accountAmountCents = 100_000L, accountId = 1, timeMs = ms(2025, 11, 5)),
+            DetailEntity(id = 2, bookId = 1, detailType = 0, bx = 1, amountCents = 10_000L, accountAmountCents = 10_000L, accountId = 1, timeMs = ms(2025, 12, 10)),
+            DetailEntity(id = 3, bookId = 1, detailType = 0, bx = 2, linkId = 99L, amountCents = 20_000L, accountAmountCents = 20_000L, accountId = 1, timeMs = ms(2026, 1, 10)),
+            DetailEntity(id = 4, bookId = 1, detailType = 1, bx = 2, linkId = 99L, amountCents = 20_000L, accountAmountCents = 20_000L, accountId = 1, timeMs = ms(2026, 2, 5)),
+        )
+        val currencies = mapOf(0 to CurrencyEntity(id = 0, code = "CNY", name = "人民币", rate = 1.0))
+
+        // Account balance = 1000 - 100 - 200 + 200 = 900; pending = 100; currentNetAssets = 1000
+        val monthly = AssetReportEngine.computeNetAssetsHistory(
+            accounts = accounts,
+            currentNetAssetsCents = 100_000L,
+            allDetails = details,
+            currencies = currencies,
+            baseCurrencyId = 0,
+            byYear = false,
+            includePendingReimbursement = true,
+            nowMs = ms(2026, 2, 20),
+            zoneId = zone,
+        )
+        assertEquals(4, monthly.size)
+        assertEquals(100_000L, monthly[0].netAssetsCents) // Nov
+        assertEquals(100_000L, monthly[1].netAssetsCents) // Dec (no phantom jump)
+        assertEquals(0L, monthly[1].changeCents)
+        assertEquals(100_000L, monthly[2].netAssetsCents) // Jan (pending covered)
+        assertEquals(0L, monthly[2].changeCents)
+        assertEquals(100_000L, monthly[3].netAssetsCents) // Feb (settled cleanly)
+        assertEquals(0L, monthly[3].changeCents)
+    }
 }

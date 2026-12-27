@@ -293,6 +293,7 @@
   "asset_report.empty_line": "暂无净资产数据",
   "asset_report.pending_reimburse": "待报销",
   "asset_report.other": "其他",
+  "asset_report.load_more": "展开更多（剩余 %1$d 期）",
   "asset_report.settings_title": "报表设置",
   "asset_report.setting_show_assets": "显示资产构成",
   "asset_report.setting_show_debt": "显示负债构成",

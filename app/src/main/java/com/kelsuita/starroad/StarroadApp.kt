@@ -1530,6 +1530,7 @@ internal fun StarroadApp(
                             baseCurrencyId = currentBook?.currencyId ?: 0,
                             netAssets = netAssets,
                             pendingReimburseAssetsCents = pendingReimburseAssets,
+                            includePendingReimbursement = accountingSettings.reimburseIncludeInNetAssets,
                             amountsHidden = appearance.amountsHidden,
                             onBack = { backStack.removeLastOrNull() },
                         )
