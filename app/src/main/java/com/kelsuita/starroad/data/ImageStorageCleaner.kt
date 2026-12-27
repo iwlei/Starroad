@@ -1,6 +1,7 @@
 package com.kelsuita.starroad.data
 
 import android.content.Context
+import com.kelsuita.starroad.data.db.AccountEntity
 import com.kelsuita.starroad.data.db.AppConfigEntity
 import com.kelsuita.starroad.data.db.DetailEntity
 import com.kelsuita.starroad.data.db.StarroadDatabase
@@ -13,7 +14,7 @@ import kotlinx.coroutines.withContext
  * Pure path-matching helpers are kept JVM-testable with zero Android dependencies.
  */
 internal object ImageStorageCleaner {
-    private val MANAGED_DIRS = listOf("covers", "images")
+    private val MANAGED_DIRS = listOf("covers", "images", "account_icons")
 
     fun isManagedImagePath(relPath: String): Boolean {
         if (relPath.isBlank() || relPath.startsWith("/") || relPath.contains("..") || relPath.contains("\\")) {
@@ -31,6 +32,7 @@ internal object ImageStorageCleaner {
     fun collectReferencedPaths(
         appConfigs: List<AppConfigEntity>,
         details: List<DetailEntity>,
+        accounts: List<AccountEntity> = emptyList(),
     ): Set<String> {
         val refs = LinkedHashSet<String>()
         for (entry in appConfigs) {
@@ -41,6 +43,14 @@ internal object ImageStorageCleaner {
         for (detail in details) {
             val img = detail.img?.trim().orEmpty()
             if (isManagedImagePath(img)) refs += img
+        }
+        for (account in accounts) {
+            val raw = account.icon?.trim().orEmpty()
+            val lower = raw.lowercase()
+            if (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp")) {
+                val candidate = if (raw.startsWith("account_icons/")) raw else "account_icons/$raw"
+                if (isManagedImagePath(candidate)) refs += candidate
+            }
         }
         return refs
     }
@@ -62,7 +72,8 @@ internal object ImageStorageCleaner {
     ): Int = withContext(Dispatchers.IO) {
         val configs = database.appConfigDao().getAll()
         val details = database.detailDao().getAllDetails()
-        val referenced = collectReferencedPaths(configs, details)
+        val accounts = database.accountDao().getAllAccounts()
+        val referenced = collectReferencedPaths(configs, details, accounts)
 
         val existing = ArrayList<String>()
         for (dirName in MANAGED_DIRS) {

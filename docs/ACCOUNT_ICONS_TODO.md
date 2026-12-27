@@ -8,8 +8,8 @@
 - **支持格式**：Android Vector Drawable（`.xml`，推荐 24dp/48dp 视口）或位图（`.png` / `.webp`，推荐 `96×96 px` 或 `128×128 px`，透明背景或圆角底图；UI 会自动按 Miuix G2 squircle 裁剪）
 - **命名规则**：必须与下表「Drawable 资源名」列完全一致（不含扩展名），全部以 `ic_acc_` 开头。
 - **自动生效机制**：
-  - 放入对应资源文件并重新编译后，[AccountIconRegistry](file:///C:/Users/28644/Documents/projects/starroad/app/src/main/java/com/kelsuita/starroad/ui/AccountIcons.kt) 会自动识别加载，**无需修改任何 Kotlin 代码**；
-  - [keep.xml](file:///C:/Users/28644/Documents/projects/starroad/app/src/main/res/raw/keep.xml) 已声明 `tools:keep="@drawable/ic_acc_*"`，Release 构建开启 R8 资源压缩时不会被误删；
+  - 放入对应资源文件并重新编译后，[`AccountIconRegistry`](../app/src/main/java/com/kelsuita/starroad/ui/AccountIcons.kt) 会自动识别加载，**无需修改任何 Kotlin 代码**；
+  - [`keep.xml`](../app/src/main/res/raw/keep.xml) 已声明 `tools:keep="@drawable/ic_acc_*"`，Release 构建开启 R8 资源压缩时不会被误删；
   - 尚未补齐的图标会自动回退为对应的彩色 G2 圆角文字占位徽章，且完整兼容 `.lch` 备份中的 `icon`（中文预设名）与 `iconRes`（整数编码）。
 
 ---

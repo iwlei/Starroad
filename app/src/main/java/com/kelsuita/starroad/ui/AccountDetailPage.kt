@@ -250,11 +250,17 @@ internal fun AccountDetailPage(
                             insideMargin = PaddingValues(16.dp),
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    text = accountTypeLabel(account.type, accountGroups),
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    AccountIconBadge(account = account, sizeDp = 34, cornerDp = 10)
+                                    Text(
+                                        text = accountTypeLabel(account.type, accountGroups),
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
                                 Text(
                                     text = Money.format(balanceCents, accCode, hidden = amountsHidden),
                                     fontSize = 30.sp,

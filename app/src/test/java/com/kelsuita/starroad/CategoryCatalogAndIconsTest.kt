@@ -1,7 +1,10 @@
 package com.kelsuita.starroad
 
 import com.kelsuita.starroad.data.HomeModuleIds
+import com.kelsuita.starroad.data.ImageStorageCleaner
+import com.kelsuita.starroad.data.db.AccountEntity
 import com.kelsuita.starroad.data.db.DatabaseSeeder
+import com.kelsuita.starroad.ui.AccountIconRegistry
 import com.kelsuita.starroad.ui.CategoryIcons
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -73,5 +76,49 @@ class CategoryCatalogAndIconsTest {
             HomeModuleIds.activeModules,
         )
         assertEquals(HomeModuleIds.activeModules, HomeModuleIds.defaultOrder)
+    }
+
+    @Test
+    fun accountIconRegistryIsConsistentAndLchCompatible() {
+        val specs = AccountIconRegistry.all
+        assertEquals(126, specs.size)
+        // Unique drawable resource names, all prefixed with ic_acc_ so keep.xml retains them.
+        assertEquals(specs.size, specs.map { it.resName }.toSet().size)
+        assertTrue(specs.all { it.resName.startsWith("ic_acc_") })
+
+        // Unique iconRes codes (when defined)
+        val codes = specs.mapNotNull { it.iconResCode }
+        assertEquals(codes.size, codes.toSet().size)
+
+        // LCH name & alias & legacy iconRes resolution
+        assertEquals("ic_acc_bank_cmb", AccountIconRegistry.resolveSpec("招商银行", 0, 1).resName)
+        assertEquals("ic_acc_bank_cmb", AccountIconRegistry.resolveSpec(null, 24, 1).resName)
+        assertEquals("ic_acc_wechat", AccountIconRegistry.resolveSpec("微信", 0, 3).resName)
+        assertEquals("ic_acc_alipay", AccountIconRegistry.resolveSpec(null, 1000, 3).resName)
+        assertEquals("ic_acc_huabei", AccountIconRegistry.resolveSpec("花呗", 500, 2).resName)
+        assertEquals("ic_acc_dou_fenqi", AccountIconRegistry.resolveSpec("抖音月付", 503, 2).resName)
+        assertEquals("ic_acc_cash", AccountIconRegistry.resolveSpec(null, 0, 0).resName)
+
+        // All preset lists resolve cleanly to non-fallback entries
+        AccountIconRegistry.bankPresets.forEach { (bank, code) ->
+            assertEquals(bank, AccountIconRegistry.resolveSpec(bank, code, 1).name)
+        }
+        AccountIconRegistry.creditTopPresets.forEach { (label, code) ->
+            assertEquals(code, AccountIconRegistry.resolveSpec(label, code, 2).iconResCode)
+        }
+        AccountIconRegistry.internetPresets.forEach { (label, code) ->
+            assertEquals(code, AccountIconRegistry.resolveSpec(label, code, 3).iconResCode)
+        }
+
+        // Custom gallery account icons are tracked by ImageStorageCleaner
+        val refs = ImageStorageCleaner.collectReferencedPaths(
+            appConfigs = emptyList(),
+            details = emptyList(),
+            accounts = listOf(
+                AccountEntity(id = 1, name = "自定义", icon = "acc_123.png"),
+                AccountEntity(id = 2, name = "招商银行", icon = "招商银行"),
+            ),
+        )
+        assertEquals(setOf("account_icons/acc_123.png"), refs)
     }
 }

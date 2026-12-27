@@ -150,8 +150,8 @@ internal fun AccountsPage(
     val displayGroups = remember(accounts, accountGroups, balances, currencies, accountSortMode, creditCardAutoSort) {
         buildAccountGroups(accounts, accountGroups, balances, currencies, accountSortMode, creditCardAutoSort)
     }
-    val hiddenAccounts = remember(accounts) {
-        accounts.filter { it.isDeleted == 0 && it.isHidden != 0 }
+    val hiddenAccounts = remember(accounts, balances) {
+        accounts.filter { it.isDeleted == 0 && isAccountEffectivelyHidden(it, balances[it.id] ?: 0L) }
     }
     val allActiveAccounts = remember(accounts) {
         accounts.filter { it.isDeleted == 0 }
@@ -752,6 +752,9 @@ private fun AccountsCoverCard(
     }
 }
 
+private fun isAccountEffectivelyHidden(account: AccountEntity, balanceCents: Long): Boolean =
+    account.isHidden != 0 || (account.hideType == 1 && balanceCents == 0L)
+
 private fun groupNameForType(type: Int): String = when (type) {
     0 -> tr("accounts.group.cash")
     1 -> tr("accounts.group.debit")
@@ -797,8 +800,8 @@ private fun buildAccountGroups(
         }
     }
 
-    val visible = active.filter { it.isHidden == 0 }
-    val hidden = active.filter { it.isHidden != 0 }
+    val visible = active.filter { !isAccountEffectivelyHidden(it, balances[it.id] ?: 0L) }
+    val hidden = active.filter { isAccountEffectivelyHidden(it, balances[it.id] ?: 0L) }
     val groupMap = persistedGroups.associateBy { it.id }
 
     fun totalInCny(items: List<AccountEntity>): Long = items

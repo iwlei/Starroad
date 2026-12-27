@@ -253,6 +253,15 @@ object BackupArchive {
             snapshot.details
                 .mapNotNull { it.img?.takeIf(String::isNotBlank) }
                 .forEach { relPaths += it.trim() }
+            snapshot.accounts
+                .mapNotNull { it.icon?.trim()?.takeIf(String::isNotBlank) }
+                .forEach { raw ->
+                    val lower = raw.lowercase()
+                    if (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp")) {
+                        val rel = if (raw.startsWith("account_icons/")) raw else "account_icons/$raw"
+                        relPaths += rel
+                    }
+                }
 
             for (rel in relPaths.take(MAX_IMAGES)) {
                 if (!isSafeRelativePath(rel)) continue
@@ -516,7 +525,7 @@ object BackupArchive {
 
     private fun isSafeRelativePath(rel: String): Boolean {
         if (rel.isBlank() || rel.startsWith("/") || rel.contains("..") || rel.contains("\\")) return false
-        return rel.startsWith("covers/") || rel.startsWith("images/")
+        return rel.startsWith("covers/") || rel.startsWith("images/") || rel.startsWith("account_icons/")
     }
 
     private fun sha256Hex(value: String): String =

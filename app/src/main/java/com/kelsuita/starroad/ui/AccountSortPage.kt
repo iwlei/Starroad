@@ -170,11 +170,9 @@ internal fun AccountSortPage(
                                                 BasicComponent(
                                                     title = acc.name,
                                                     startAction = {
-                                                        ColoredSymbolBadge(
-                                                            icon = if (acc.type == 2) iconBankCard else iconWallet,
-                                                            color = if (acc.type == 2) SettingsAccents.Orange else SettingsAccents.Blue,
+                                                        AccountIconBadge(
+                                                            account = acc,
                                                             sizeDp = 30,
-                                                            iconSizeDp = 16,
                                                             cornerDp = 8,
                                                         )
                                                     },
@@ -199,11 +197,9 @@ internal fun AccountSortPage(
                                                 title = acc.name,
                                                 summary = accountTypeLabel(acc.type, groups),
                                                 startAction = {
-                                                    ColoredSymbolBadge(
-                                                        icon = if (acc.type == 2) iconBankCard else iconWallet,
-                                                        color = SettingsAccents.Gray,
+                                                    AccountIconBadge(
+                                                        account = acc,
                                                         sizeDp = 30,
-                                                        iconSizeDp = 16,
                                                         cornerDp = 8,
                                                     )
                                                 },
