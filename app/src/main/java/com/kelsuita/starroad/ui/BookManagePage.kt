@@ -15,7 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -62,6 +65,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 internal fun BookManagePage(
     books: List<BookEntity>,
     currentBookId: Long,
+    detailCountsByBook: Map<Long, Int> = emptyMap(),
     currencies: List<CurrencyEntity>,
     configMap: Map<String, String>,
     masterRepo: MasterDataRepository,
@@ -91,8 +95,17 @@ internal fun BookManagePage(
     var templateIndex by remember { mutableIntStateOf(0) }
     var bookTheme by remember { mutableIntStateOf(0) }
     var isHidden by remember { mutableStateOf(false) }
+    var showHiddenSheet by remember { mutableStateOf(false) }
+    var showClearDetailsConfirm by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showCurrencyChangeConfirm by remember { mutableStateOf(false) }
+
+    val visibleBooks = remember(books, currentBookId) {
+        books.filter { it.isHidden == 0 || it.id == currentBookId }
+    }
+    val hiddenBooks = remember(books, currentBookId) {
+        books.filter { it.isHidden != 0 && it.id != currentBookId }
+    }
 
     val coverPicker = rememberCoverCropPicker { uri ->
         val bookId = editingBook?.id ?: editingBookId
@@ -162,7 +175,19 @@ internal fun BookManagePage(
                     TopBarIconButton(onClick = onBack, icon = iconBack, contentDescription = tr("common.back"))
                 },
                 actions = {
-                    TopBarIconButton(onClick = { openEditor(null) }, icon = iconAdd, contentDescription = tr("book.manage.new"), tint = MiuixTheme.colorScheme.onSurface)
+                    if (hiddenBooks.isNotEmpty()) {
+                        TopBarIconButton(
+                            onClick = { showHiddenSheet = true },
+                            icon = iconHide,
+                            contentDescription = tr("book.manage.hidden_entry"),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    TopBarIconButton(
+                        onClick = { openEditor(null) },
+                        icon = iconAdd,
+                        contentDescription = tr("book.manage.new"),
+                    )
                 },
             )
         },
@@ -191,17 +216,23 @@ internal fun BookManagePage(
                     item {
                         CardSection(tr("book.manage.drag_hint")) {
                             DragReorderCard(
-                                items = books,
+                                items = visibleBooks,
                                 itemKey = { it.id },
                                 onReorder = { ordered ->
-                                    scope.launch { masterRepo.reorderBooks(ordered.map { it.id }) }
+                                    scope.launch { masterRepo.reorderBooks((ordered + hiddenBooks).map { it.id }) }
                                 },
                             ) { book, _ ->
                                 val isCurrent = book.id == currentBookId
                                 val curCode = allCurrencyById[book.currencyId]?.code ?: "CNY"
+                                val count = detailCountsByBook[book.id] ?: 0
+                                val summaryText = buildList {
+                                    add(curCode)
+                                    add(tr("book.manage.detail_count", count))
+                                    if (isCurrent) add(tr("book.manage.current_badge"))
+                                }.joinToString(" · ")
                                 BasicComponent(
                                     title = book.name,
-                                    summary = curCode,
+                                    summary = summaryText,
                                     startAction = {
                                         val badgeTint = if (book.theme > 0) {
                                             KEY_COLOR_VALUES.getOrNull(book.theme - 1)?.let { Color(it) }
@@ -308,6 +339,12 @@ internal fun BookManagePage(
                             },
                         )
                     }
+                    if ((detailCountsByBook[editingBook!!.id] ?: 0) > 0) {
+                        BasicComponent(
+                            title = tr("book.manage.clear_details"),
+                            onClick = { showClearDetailsConfirm = true },
+                        )
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -353,6 +390,70 @@ internal fun BookManagePage(
             commitSave()
         },
         onDismissRequest = { showCurrencyChangeConfirm = false },
+    )
+
+    AppBottomSheet(
+        show = showHiddenSheet,
+        title = tr("book.manage.hidden_entry"),
+        onDismissRequest = { showHiddenSheet = false },
+    ) { p ->
+        androidx.compose.foundation.layout.Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .sheetMaxHeight(0.56f)
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = p.calculateTopPadding() + 8.dp,
+                    bottom = p.calculateBottomPadding() + 20.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (hiddenBooks.isEmpty()) {
+                Text(
+                    text = tr("book.manage.hidden_empty"),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(16.dp),
+                )
+            } else {
+                SheetCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                    hiddenBooks.forEach { book ->
+                        val curCode = allCurrencyById[book.currencyId]?.code ?: "CNY"
+                        val count = detailCountsByBook[book.id] ?: 0
+                        BasicComponent(
+                            title = book.name,
+                            summary = "$curCode · ${tr("book.manage.detail_count", count)}",
+                            startAction = {
+                                ColoredSymbolBadge(iconBook, SettingsAccents.Gray, sizeDp = 32, iconSizeDp = 17, cornerDp = 9)
+                            },
+                            onClick = {
+                                showHiddenSheet = false
+                                openEditor(book)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    AppConfirmDialog(
+        show = showClearDetailsConfirm,
+        title = tr("book.manage.clear_details"),
+        summary = tr("book.manage.clear_details_confirm", editingBook?.name.orEmpty()),
+        confirmText = tr("common.confirm"),
+        destructive = true,
+        onConfirm = {
+            showClearDetailsConfirm = false
+            val id = editingBook?.id ?: return@AppConfirmDialog
+            scope.launch {
+                masterRepo.clearBookDetails(id)
+                onShowNotice(tr("book.manage.clear_details_done"))
+            }
+        },
+        onDismissRequest = { showClearDetailsConfirm = false },
     )
 
     AppConfirmDialog(

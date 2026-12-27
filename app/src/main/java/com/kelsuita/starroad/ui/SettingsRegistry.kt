@@ -121,16 +121,25 @@ internal fun SettingsDetailContent(
             onOpenCurrencies = { onNavigate(StarroadRoute.CurrencyManage) },
         )
 
-        StarroadRoute.BookManage -> BookManagePage(
-            books = deps.books,
-            currentBookId = deps.effectiveBookId,
-            currencies = deps.currenciesList,
-            configMap = deps.configMap,
-            masterRepo = deps.masterDataRepository,
-            onSwitchBook = deps.onSwitchBook,
-            onBack = onBack,
-            onShowNotice = deps.onShowNotice,
-        )
+        StarroadRoute.BookManage -> {
+            val allActiveDetails by remember(deps.database) {
+                deps.database.detailDao().observeAllActive()
+            }.collectAsState(initial = emptyList())
+            val detailCountsByBook = remember(allActiveDetails) {
+                allActiveDetails.filter { it.detailType != 4 }.groupingBy { it.bookId }.eachCount()
+            }
+            BookManagePage(
+                books = deps.books,
+                currentBookId = deps.effectiveBookId,
+                detailCountsByBook = detailCountsByBook,
+                currencies = deps.currenciesList,
+                configMap = deps.configMap,
+                masterRepo = deps.masterDataRepository,
+                onSwitchBook = deps.onSwitchBook,
+                onBack = onBack,
+                onShowNotice = deps.onShowNotice,
+            )
+        }
 
         is StarroadRoute.CategoryManage -> {
             val activeAccounts by remember(deps.database) {
@@ -139,36 +148,87 @@ internal fun SettingsDetailContent(
             CategoryManagePage(
                 detailType = route.detailType,
                 bookId = deps.effectiveBookId,
+                books = deps.books,
+                incomeBigCategoryEnabled = deps.displaySettings.features.incomeBigCategory,
                 bigCategories = deps.bigCategories,
                 smallCategories = deps.smallCategories,
                 accounts = activeAccounts,
                 categoryDefaultsJson = deps.configMap[com.kelsuita.starroad.data.db.DatabaseSeeder.KEY_CATEGORY_DEFAULTS],
                 masterRepo = deps.masterDataRepository,
+                onViewDetails = { title, bigId, smallId ->
+                    onNavigate(
+                        StarroadRoute.DetailList(
+                            drillTitle = title,
+                            detailType = route.detailType.takeIf { it in 0..3 },
+                            bigTypeId = bigId,
+                            smallTypeId = smallId,
+                        ),
+                    )
+                },
                 onBack = onBack,
                 onShowNotice = deps.onShowNotice,
             )
         }
 
-        StarroadRoute.TagManage -> TagManagePage(
-            bookId = deps.effectiveBookId,
-            tags = deps.tags,
-            masterRepo = deps.masterDataRepository,
-            onBack = onBack,
-            onShowNotice = deps.onShowNotice,
-        )
+        StarroadRoute.TagManage -> {
+            val tagGroups by remember(deps.database, deps.effectiveBookId) {
+                deps.database.tagDao().observeActiveGroups(deps.effectiveBookId)
+            }.collectAsState(initial = emptyList())
+            TagManagePage(
+                bookId = deps.effectiveBookId,
+                books = deps.books,
+                tagGroups = tagGroups,
+                tags = deps.tags,
+                masterRepo = deps.masterDataRepository,
+                onViewDetails = { title, tagIds ->
+                    onNavigate(
+                        StarroadRoute.DetailList(
+                            drillTitle = title,
+                            tagIds = tagIds,
+                        ),
+                    )
+                },
+                onBack = onBack,
+                onShowNotice = deps.onShowNotice,
+            )
+        }
 
-        StarroadRoute.ShopManage -> ShopManagePage(
-            bookId = deps.effectiveBookId,
-            shops = deps.shops,
-            masterRepo = deps.masterDataRepository,
-            onBack = onBack,
-            onShowNotice = deps.onShowNotice,
-        )
+        StarroadRoute.ShopManage -> {
+            val shopGroups by remember(deps.database, deps.effectiveBookId) {
+                deps.database.shopDao().observeActiveGroups(deps.effectiveBookId)
+            }.collectAsState(initial = emptyList())
+            ShopManagePage(
+                bookId = deps.effectiveBookId,
+                books = deps.books,
+                shopGroups = shopGroups,
+                shops = deps.shops,
+                masterRepo = deps.masterDataRepository,
+                onViewDetails = { title, shopIds ->
+                    onNavigate(
+                        StarroadRoute.DetailList(
+                            drillTitle = title,
+                            shopIds = shopIds,
+                        ),
+                    )
+                },
+                onBack = onBack,
+                onShowNotice = deps.onShowNotice,
+            )
+        }
 
         StarroadRoute.MemberManage -> MemberManagePage(
             bookId = deps.effectiveBookId,
+            books = deps.books,
             members = deps.members,
             masterRepo = deps.masterDataRepository,
+            onViewDetails = { member ->
+                onNavigate(
+                    StarroadRoute.DetailList(
+                        drillTitle = member.name,
+                        memberId = member.id,
+                    ),
+                )
+            },
             onBack = onBack,
             onShowNotice = deps.onShowNotice,
         )

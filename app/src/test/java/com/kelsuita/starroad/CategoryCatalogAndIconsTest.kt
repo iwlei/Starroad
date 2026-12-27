@@ -3,9 +3,16 @@ package com.kelsuita.starroad
 import com.kelsuita.starroad.data.HomeModuleIds
 import com.kelsuita.starroad.data.ImageStorageCleaner
 import com.kelsuita.starroad.data.db.AccountEntity
+import com.kelsuita.starroad.data.db.CategorySmallEntity
 import com.kelsuita.starroad.data.db.DatabaseSeeder
+import com.kelsuita.starroad.data.db.DetailEntity
+import com.kelsuita.starroad.data.db.MemberEntity
+import com.kelsuita.starroad.data.db.ShopEntity
+import com.kelsuita.starroad.domain.DetailFilterCriteria
+import com.kelsuita.starroad.domain.DetailFilterEngine
 import com.kelsuita.starroad.ui.AccountIconRegistry
 import com.kelsuita.starroad.ui.CategoryIcons
+import com.kelsuita.starroad.ui.MemberAvatarRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -120,5 +127,67 @@ class CategoryCatalogAndIconsTest {
             ),
         )
         assertEquals(setOf("account_icons/acc_123.png"), refs)
+    }
+
+    @Test
+    fun memberAvatarRegistryAndMasterImageCleanerAreConsistent() {
+        val specs = MemberAvatarRegistry.all
+        assertEquals(9, specs.size)
+        assertEquals(9, specs.map { it.code }.toSet().size)
+        assertEquals(9, specs.map { it.resName }.toSet().size)
+        assertTrue(specs.all { it.resName.startsWith("ic_member_") })
+        assertEquals("ic_member_3", MemberAvatarRegistry.resolveSpec(null).resName)
+        assertEquals("ic_member_3", MemberAvatarRegistry.resolveSpec("").resName)
+        assertEquals("ic_member_8", MemberAvatarRegistry.resolveSpec("m8").resName)
+        assertTrue(MemberAvatarRegistry.isCustomImage("20260124_221503.jpg"))
+
+        val refs = ImageStorageCleaner.collectReferencedPaths(
+            appConfigs = emptyList(),
+            details = emptyList(),
+            members = listOf(
+                MemberEntity(id = 1, bookId = 1, name = "Kelsuita", icon = "20260124_221503.jpg"),
+                MemberEntity(id = 2, bookId = 1, name = "父母", icon = "m8"),
+            ),
+            shops = listOf(
+                ShopEntity(id = 1, bookId = 1, name = "淘宝", icon = "shop_1.png"),
+                ShopEntity(id = 2, bookId = 1, name = "京东", icon = null),
+            ),
+            smallCategories = listOf(
+                CategorySmallEntity(id = 1, bookId = 1, name = "餐饮", detailType = 0, icon = "cat_1.png"),
+            ),
+        )
+        assertEquals(
+            setOf("member_avatars/20260124_221503.jpg", "shop_icons/shop_1.png", "category_icons/cat_1.png"),
+            refs,
+        )
+
+        // Default member filter matches null memberAmount as well as explicit JSON splits
+        val dDefault = DetailEntity(id = 1, bookId = 1, timeMs = 1000L, detailType = 0, amountCents = 100L, memberAmount = null)
+        val dSplit = DetailEntity(
+            id = 2,
+            bookId = 1,
+            timeMs = 2000L,
+            detailType = 0,
+            amountCents = 200L,
+            memberAmount = """{"data":[{"memberId":1,"amount":1.0},{"memberId":2,"amount":1.0}]}""",
+        )
+        val dOther = DetailEntity(
+            id = 3,
+            bookId = 1,
+            timeMs = 3000L,
+            detailType = 0,
+            amountCents = 300L,
+            memberAmount = """{"data":[{"memberId":2,"amount":3.0}]}""",
+        )
+        val matchedDefault = DetailFilterEngine.filter(
+            listOf(dDefault, dSplit, dOther),
+            DetailFilterCriteria(memberIds = setOf(1L), defaultMemberId = 1L),
+        )
+        assertEquals(listOf(2L, 1L), matchedDefault.map { it.id })
+        val matchedOther = DetailFilterEngine.filter(
+            listOf(dDefault, dSplit, dOther),
+            DetailFilterCriteria(memberIds = setOf(2L), defaultMemberId = 1L),
+        )
+        assertEquals(listOf(3L, 2L), matchedOther.map { it.id })
     }
 }
