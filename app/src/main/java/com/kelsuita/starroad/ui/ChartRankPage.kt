@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -127,8 +128,12 @@ internal fun ChartRankPage(
     var dimension by remember(initialDimensionId) {
         mutableStateOf(
             ChartDimension.entries.firstOrNull { it.id == initialDimensionId }
+                ?.takeIf { it in availableDims }
                 ?: ChartDimension.SMALL_CATEGORY,
         )
+    }
+    LaunchedEffect(availableDims) {
+        if (dimension !in availableDims) dimension = availableDims.firstOrNull() ?: ChartDimension.SMALL_CATEGORY
     }
     var pieMaxCount by remember { mutableIntStateOf(5) }
     var showSettingSheet by remember { mutableStateOf(false) }

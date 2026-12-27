@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +74,7 @@ import com.kelsuita.starroad.data.db.BookEntity
 import com.kelsuita.starroad.data.db.CurrencyEntity
 import com.kelsuita.starroad.data.db.DetailEntity
 import com.kelsuita.starroad.data.db.MemberEntity
+import com.kelsuita.starroad.data.Languages
 import com.kelsuita.starroad.data.tr
 import com.kelsuita.starroad.domain.ChartBreakdown
 import com.kelsuita.starroad.domain.ChartDimension
@@ -394,11 +396,15 @@ internal fun ChartPage(
             add(ChartDimension.ACCOUNT)
         }
     }
+    LaunchedEffect(availableDims) {
+        if (expenseDim !in availableDims) expenseDim = ChartDimension.SMALL_CATEGORY
+        if (incomeDim !in availableDims) incomeDim = ChartDimension.SMALL_CATEGORY
+    }
     val orderedCards = remember(chartConfig.cardOrder) {
         (chartConfig.cardOrder.filter { it in ChartCardIds.defaultOrder } + ChartCardIds.defaultOrder).distinct()
     }
 
-    val periodLabel = remember(periodMode, anchorDate, activeRange, customRange) {
+    val periodLabel = remember(periodMode, anchorDate, activeRange, customRange, Languages.current) {
         val range = customRange
         if (range != null) {
             val s = Instant.ofEpochMilli(range.startMs).atZone(zone).toLocalDate()
@@ -956,7 +962,7 @@ private fun ReportBreakdownCard(
 
     val trendValues: (ChartTrendPoint) -> Long = { pt -> if (isExpense) pt.expenseCents else pt.incomeCents }
     val trendTotal = remember(monthlyPoints) { monthlyPoints.sumOf { trendValues(it) } }
-    val summaryText = remember(summary, periodCount, periodMode, isCustomRange, baseCode, amountsHidden, isExpense) {
+    val summaryText = remember(summary, periodCount, periodMode, isCustomRange, baseCode, amountsHidden, isExpense, Languages.current) {
         val total = if (isExpense) summary.expenseCents else summary.incomeCents
         val avg = if (isExpense) summary.dailyAvgExpenseCents else summary.dailyAvgIncomeCents
         val amountStr = Money.format(total, baseCode, hidden = amountsHidden)
@@ -1183,7 +1189,7 @@ private fun BalanceReportCard(
 ) {
     val balanceCents = incomeTotalCents - expenseTotalCents
     val balanceBlue = chartLineColor(isExpense = false, isBalance = true)
-    val balanceColor = if (balanceCents >= 0L) balanceBlue else Color(0xFFE55A42)
+    val balanceColor = if (balanceCents >= 0L) balanceBlue else expenseColor()
     val balanceAvgCents = summary.dailyAvgIncomeCents - summary.dailyAvgExpenseCents
     val balanceText = when {
         incomeTotalCents == 0L && expenseTotalCents == 0L -> tr("chart.empty_balance")
