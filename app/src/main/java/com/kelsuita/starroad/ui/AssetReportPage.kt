@@ -266,66 +266,65 @@ internal fun AssetReportPage(
                 ) {
                     if (prefs.showAssetsPie) {
                         item(key = "asset_report_assets_pie") {
-                            AssetCompositionPieCard(
-                                title = tr("asset_report.assets_pie_title"),
-                                totalLabel = tr("accounts.total_assets"),
-                                emptyText = tr("asset_report.empty_assets"),
-                                breakdown = assetsBreakdown,
-                                palette = assetPalette,
-                                baseCode = baseCode,
-                                amountsHidden = amountsHidden,
-                                showAmount = assetsShowAmount,
-                                byType = prefs.assetsByType,
-                                onToggleShowAmount = { assetsShowAmount = !assetsShowAmount },
-                                onByTypeChange = { updatePrefs(prefs.copy(assetsByType = it)) },
-                            )
+                            CardSection(title = tr("asset_report.assets_pie_title")) {
+                                AssetCompositionPieCard(
+                                    totalLabel = tr("accounts.total_assets"),
+                                    emptyText = tr("asset_report.empty_assets"),
+                                    breakdown = assetsBreakdown,
+                                    palette = assetPalette,
+                                    baseCode = baseCode,
+                                    amountsHidden = amountsHidden,
+                                    showAmount = assetsShowAmount,
+                                    byType = prefs.assetsByType,
+                                    onToggleShowAmount = { assetsShowAmount = !assetsShowAmount },
+                                    onByTypeChange = { updatePrefs(prefs.copy(assetsByType = it)) },
+                                )
+                            }
                         }
                     }
 
                     if (prefs.showDebtPie) {
                         item(key = "asset_report_debt_pie") {
-                            AssetCompositionPieCard(
-                                title = tr("asset_report.debt_pie_title"),
-                                totalLabel = tr("accounts.total_liabilities"),
-                                emptyText = tr("asset_report.empty_debt"),
-                                breakdown = debtBreakdown,
-                                palette = debtPalette,
-                                baseCode = baseCode,
-                                amountsHidden = amountsHidden,
-                                showAmount = debtShowAmount,
-                                byType = prefs.debtByType,
-                                onToggleShowAmount = { debtShowAmount = !debtShowAmount },
-                                onByTypeChange = { updatePrefs(prefs.copy(debtByType = it)) },
-                            )
+                            CardSection(title = tr("asset_report.debt_pie_title")) {
+                                AssetCompositionPieCard(
+                                    totalLabel = tr("accounts.total_liabilities"),
+                                    emptyText = tr("asset_report.empty_debt"),
+                                    breakdown = debtBreakdown,
+                                    palette = debtPalette,
+                                    baseCode = baseCode,
+                                    amountsHidden = amountsHidden,
+                                    showAmount = debtShowAmount,
+                                    byType = prefs.debtByType,
+                                    onToggleShowAmount = { debtShowAmount = !debtShowAmount },
+                                    onByTypeChange = { updatePrefs(prefs.copy(debtByType = it)) },
+                                )
+                            }
                         }
                     }
 
                     item(key = "asset_report_net_line") {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            cornerRadius = AppCardRadius,
-                            insideMargin = PaddingValues(16.dp),
-                        ) {
-                            Column(
+                        CardSection(title = tr("asset_report.net_line_title")) {
+                            Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                cornerRadius = AppCardRadius,
+                                insideMargin = PaddingValues(16.dp),
                             ) {
-                                Text(
-                                    text = tr("asset_report.net_line_title"),
-                                    style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
-                                    color = MiuixTheme.colorScheme.onSurface,
-                                )
-                                SegmentedTypeRow(
-                                    tabs = listOf(tr("asset_report.period_month"), tr("asset_report.period_year")),
-                                    selectedIndex = if (prefs.balanceByYear) 1 else 0,
-                                    onSelect = { idx ->
-                                        val byYear = idx == 1
-                                        if (byYear != prefs.balanceByYear) {
-                                            selectedChartIndex = -1
-                                            updatePrefs(prefs.copy(balanceByYear = byYear))
-                                        }
-                                    },
-                                )
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    SegmentedTypeRow(
+                                        tabs = listOf(tr("asset_report.period_month"), tr("asset_report.period_year")),
+                                        selectedIndex = if (prefs.balanceByYear) 1 else 0,
+                                        onSelect = { idx ->
+                                            val byYear = idx == 1
+                                            if (byYear != prefs.balanceByYear) {
+                                                selectedChartIndex = -1
+                                                updatePrefs(prefs.copy(balanceByYear = byYear))
+                                            }
+                                        },
+                                        insideCard = true,
+                                    )
                                 if (chartPoints.isEmpty()) {
                                     Box(
                                         modifier = Modifier.fillMaxWidth().height(176.dp),
@@ -416,6 +415,7 @@ internal fun AssetReportPage(
                                     )
                                 }
                             }
+                        }
                         }
                     }
 
@@ -571,7 +571,6 @@ internal fun AssetReportPage(
 
 @Composable
 private fun AssetCompositionPieCard(
-    title: String,
     totalLabel: String,
     emptyText: String,
     breakdown: AssetBreakdown,
@@ -595,16 +594,11 @@ private fun AssetCompositionPieCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                text = title,
-                style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
-                color = MiuixTheme.colorScheme.onSurface,
-            )
-
             SegmentedTypeRow(
                 tabs = listOf(tr("asset_report.by_account"), tr("asset_report.by_type")),
                 selectedIndex = if (byType) 1 else 0,
                 onSelect = { onByTypeChange(it == 1) },
+                insideCard = true,
             )
 
             if (breakdown.slices.isEmpty()) {
