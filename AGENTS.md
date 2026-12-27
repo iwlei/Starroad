@@ -40,7 +40,7 @@ app/src/main/java/com/kelsuita/starroad/
 ├── sync/                         # 万事达汇率自动更新、中国法定节假日更新、本地/WebDAV 备份、LCH 导入（严格对齐小星标准输出规范）、提醒调度
 ├── auto/                         # 自动记账模块（Tally 规则内核 + 独立隔离增强层）
 │   ├── StarroadAccessibilityService.kt  # 无障碍监听 + 防饥饿防抖 + 5 层去重（服务名「星程 · 自动记账」）
-│   ├── AutoKeepAliveHelper.kt    # 独立保活层：前台保活通知 + 1×1 透明视图（默认关闭）+ 动态 serviceInfo.packageNames
+│   ├── AutoKeepAliveHelper.kt    # 独立保活层：前台保活通知（2 项可配实时指标 + 点击暂停/开启 + 3 快捷按钮）+ 1×1 透明视图（默认关闭）+ 动态 serviceInfo.packageNames
 │   ├── AutoMemoryStore.kt        # 独立记忆映射层：账本/分类/账户/商家/成员/标签/历史备注，分类映射双向同步 BGE 向量库
 │   ├── AutoTransferEnhancer.kt   # 独立转账/还款双账户识别增强器（不侵入 Tally 兜底解析器）
 │   ├── AutoOverlayHost.kt        # WindowManager ComposeView 悬浮 BottomSheet（绕过 ColorOS BAL）
@@ -56,7 +56,7 @@ app/src/main/java/com/kelsuita/starroad/
     ├── StarroadTheme.kt          # StarroadThemeHost 共享主题宿主（全量继承主题模式/莫奈/纯黑/界面缩放/自定义字体与字重/收支色，供 MainActivity、AutoConfirmActivity 与 AutoOverlayHost 复用）
     ├── StarroadTopAppBar.kt      # GlassTopAppBar / TopAppBar / SmallTopAppBar 统一封装
     ├── HomePage.kt / HomeBookPicker.kt  # 首页与 Eta 风格账本胶囊/玻璃弹层（超 8 本回落搜索弹窗）、无预算空态卡
-    ├── AccountsPage.kt / AssetReportPage.kt  # 账户页（顶栏对齐小星：添加/资产报表/更多）与独立资产报表页（双饼图+净资产趋势+历期表）
+    ├── AccountsPage.kt / AssetReportPage.kt / AccountIcons.kt / AccountCreateFlowPages.kt / AccountEditPage.kt  # 账户页（含 hideType==1 零余额自动隐藏）、独立资产报表页、126 项小星兼容账户图标注册表与占位徽章（缺失名单见 docs/ACCOUNT_ICONS_TODO.md）、小星三步新建账户流与四分组账户编辑页
     ├── CalendarPage.kt           # 日历页（对齐小星模式胶囊、数字格式、红绿颜色与 5 档热力图）
     ├── BudgetPages.kt / AccountSortPage.kt  # 预算管理（含日/法定工作日/法定节假日）与分组内拖拽排序
     ├── SettingsDirectory.kt / SettingsEntryComponents.kt / SettingsPage.kt / TabletSettingsScreen.kt / SettingsRegistry.kt  # 声明式唯一目录树、星愿风格彩色图标（随莫奈统一）、SettingsScaffold、统一根页 SettingsHomeScreen、GlassSearchOverlay 搜索与单双栏复用
@@ -122,13 +122,16 @@ app/src/main/java/com/kelsuita/starroad/
      - 金额固定两位小数（`HALF_UP`，不去掉 `.00`，无千分位），满 `100 万` 用 `万`、满 `1 亿` 用 `亿`，`9.sp` 等宽 `tnum`，格高 `60.dp`。
      - 收支模式无热力底色并同时展示绿色收入与红色支出（最多 2 行）；支出/收入/结余模式按当月均值 5 档透明度（`0.10..0.50`）显示热力背景及单行红/绿金额，结余正数带 `+` 且为绿、负数为红。
    - **账户页与资产报表（对齐小星）**：
-     - 账户页顶栏右侧按钮顺序为 `添加账户 (iconAdd)` + `8.dp` + `资产报表 (iconChart)` + `8.dp` + `更多`（收纳搜索账户、隐藏账户、账户排序、展开/收起所有）。
-     - 资产报表为独立二级页（`StarroadRoute.AssetReport` / `AssetReportPage.kt` + `AssetReportEngine.kt`）：包含资产构成饼图、负债构成饼图（中心切换占比/金额）、净资产趋势折线图（可点击查点）、历期净资产变化明细表（默认展示最近 12 期并按需展开更多）与右上角报表设置弹窗（显示开关与 5–10 切片数）；每张卡片的 `SegmentedTypeRow`（账户/类型、月统计/年统计）位于卡片上方（标题下方、图表上方），历期表头（截止日期 / 本期变化 / 净资产）合入历期卡片内部。
+     - 账户页顶栏右侧按钮顺序为 `添加账户 (iconAdd)` + `8.dp` + `资产报表 (iconChart)` + `8.dp` + `更多`（收纳搜索账户、隐藏账户、账户排序、展开/收起所有）；支持 `hideType == 1`（余额为 0 时自动归入隐藏账户）。
+     - **账户图标与新建/编辑流（对齐小星）**：
+       - 新建账户走三步流：`AccountTypeSelect`（选类型/新建自定义类型）→ 储蓄卡/信用卡/网络账户经 `AccountBankSelect`（可搜索银行与互联网平台预设）→ `AccountEdit`（四组 `CardSection`：基础信息含图标与余额/信用卡欠款编辑、信用卡设置、账户设置含零余额自动隐藏与到期提醒、其他信息含备注/卡号/`otherInfo`）。
+       - `AccountIconRegistry`（`ui/AccountIcons.kt`）完整映射 126 个小星账户图标（兼容 `.lch` 导入的中文 `icon` 名称、别名与历史整数 `iconRes` 编码），优先加载 `res/drawable/ic_acc_*.xml|.png|.webp`（`res/raw/keep.xml` 声明 `tools:keep="@drawable/ic_acc_*"` 防止 R8 资源压缩误删），未补齐图标自动回退为彩色 G2 圆角占位徽章；缺失图标清单见 `docs/ACCOUNT_ICONS_TODO.md`。相册自定义图标缩放保存至 `filesDir/account_icons/`，并已纳入 `BackupArchive` 备份与 `ImageStorageCleaner` 孤儿清理。
+     - 资产报表为独立二级页（`StarroadRoute.AssetReport` / `AssetReportPage.kt` + `AssetReportEngine.kt`）：包含资产构成饼图、负债构成饼图（中心切换占比/金额）、净资产趋势折线图（可点击查点）、历期净资产变化明细表（默认展示最近 12 期并按需展开更多）与右上角报表设置弹窗（显示开关与 5–10 切片数）；三张大卡片的标题统一外提为 Miuix `CardSection(SmallTitle)`，卡片内部顶部的 `SegmentedTypeRow`（`insideCard = true`）置于图表上方，历期表头（截止日期 / 本期变化 / 净资产）合入历期卡片内部。
      - **资产报表统计口径**：资产/负债饼图按净资产账户实际正负分流（正余额进资产、负余额取绝对值进负债，确保总额等于分项之和）；外币历史变动与当前净资产统一采用「当前汇率重述」；开启「待报销计入净资产」时，历史趋势按待报销支出入账日与关联报销回款日建模变动（支持批量合并报销不重复扣减）。
    - **报表页与图表排行（Miuix 化与小星对齐）**：
      - 底栏标签与页面标题统一为「报表」；`ChartPage.kt` 使用标准可折叠 `StarroadTopAppBar(title = "报表", expandable = true)` + 双 `LayerBackdrop` + `MiuixScrollBehavior` + `overScrollVertical` 滚动联动，右侧操作为规范 `TopBarIconButton`（隐藏金额 + `8.dp` + 报表设置）。
      - 多账本时顶栏左侧放置 Eta 风格玻璃账本范围胶囊（模糊开启走 `ChartScopePopup` / `GlassTransformPopup`，关闭走 `ChartScopeDropdownPopup` / `OverlayListPopup`），不再在列表中重复放置账本卡片，支持全部账本 / 单账本 / 多账本组合。
-     - 列表首项为紧凑 Miuix 周期控制卡 `ChartPeriodControlCard`（左箭头 / 周期胶囊 / 右箭头，支持横滑切期并用 `rememberUpdatedState` 防闭包过期），点击弹出对齐小星的 `ChartPeriodPickerSheet`（按月 3×4 + 本月、按年 5×3 + 今年、自定义含全部/今日/本周/近7~365天及起止日期滚轮）；按月/按年切换必须按 `DatePeriods.clampMonthStart(monthStart)` 构造锚点，自定义区间需按实际区间重算 `ChartSummary`。
+     - 列表首项为紧凑 Miuix 周期控制卡 `ChartPeriodControlCard`（左箭头 / 周期胶囊 / 右箭头，支持横滑切期并用 `rememberUpdatedState` 防闭包过期；模糊开启时仅中间周期胶囊使用 `glassPanel` + 同级 `LayerBackdrop` + `GlassShape(16.dp)` + `glassPress` 液态玻璃样式，左右箭头保持普通 `IconButton`），点击弹出对齐小星的 `ChartPeriodPickerSheet`（按月 3×4 + 本月、按年 5×3 + 今年、自定义含全部/今日/本周/近7~365天及起止日期滚轮）；按月/按年切换必须按 `DatePeriods.clampMonthStart(monthStart)` 构造锚点，自定义区间需按实际区间重算 `ChartSummary`。
      - 报表主页各卡片（支出/收入/对比/小结）外层统一使用 `CardSection(SmallTitle)` 分区，内部摘要行使用 `squircleSurface(surfaceContainerHigh, 14.dp)` 柔和横幅与 `tnum` 等宽数字，底部弹窗均用 `SheetCard` 包裹；`ChartPage` 与 `ChartRankPage` 统一使用 `ScrollableDimensionTabRow`（旧 `ChartDimensionTabBar` 已移除）。
    - **声明式设置架构、星愿风格图标与首页预算卡约定**：
      - 「深色模式纯黑背景」开关保留在 `monetEnabled` 折叠区内（用户明确要求）；界面缩放默认值 `UI_SCALE_DEFAULT = 1.0f`（100%）。
@@ -145,7 +148,7 @@ app/src/main/java/com/kelsuita/starroad/
      - 关于页语言卡片下方放置 HyperCeiler 风格作者卡（`Kelsuita` + `drawable-nodpi/avatar_kelsuita.jpg`），同卡片内不分割追加「贡献者」入口（`StarroadRoute.Contributors`，归 `About` 子路由）；贡献者页包含 `jyfyge`（`drawable-nodpi/avatar_jyfyge.jpg`）与主页链接。该改动已同步至星愿 `Miuix_0.9.5` 分支。
 
 9. **自动记账、汇率、图表交互与跨应用数据约定**
-   - 自动记账新增能力（`AutoKeepAliveHelper`、`AutoMemoryStore`、`AutoTransferEnhancer`）必须保持独立文件隔离，不破坏 Tally 规则 JSON `version = 1` 协议；保活通知与 1×1 透明视图均默认关闭。
+   - 自动记账新增能力（`AutoKeepAliveHelper`、`AutoMemoryStore`、`AutoTransferEnhancer`）必须保持独立文件隔离，不破坏 Tally 规则 JSON `version = 1` 协议；保活通知与 1×1 透明视图均默认关闭。保活常驻通知与普通快捷记账通知（`QuickRecordNotification`）相互独立，开启后支持展示 2 项可配实时指标（常用收支/预算/资产指标或指定账户余额），默认点击通知本体可暂停/恢复自动记账（可改为打开应用），并提供 `暂停/开启`、`模板`、`记一笔` 3 个快捷操作，数据变更与跨日时自动刷新。
    - 无障碍服务标签由 `res/values/auto_strings.xml` 的 `starroad_a11y_label` 控制（当前为 `星程 · 自动记账`），在 `AndroidManifest.xml` 中引用。
    - 悬浮记账窗必须走 `AutoOverlayHost`（绕过 ColorOS BAL），且 `AutoConfirmActivity` 金额格式化必须使用 `Locale.ROOT` 防止逗号小数 Locale 放大 100 倍；重复账单编辑态隐藏「存为草稿」按钮。
    - 图表首页的 `PieChart` / `LineChart` 必须 `setTouchEnabled(false)`，避免拦截外层卡片点击跳转 `ChartRankPage`；封面图自定义图片遮罩统一采用浅色 `#26000000` / 深色 `#55000000` 均匀暗罩；图表数值统一两位小数。
