@@ -44,6 +44,10 @@
         android:theme="@style/Theme.Starroad.Splash"
         tools:targetApi="33">
 
+        <meta-data
+            android:name="android.vivo_nightmode_support"
+            android:value="true" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
