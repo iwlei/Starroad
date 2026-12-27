@@ -111,6 +111,7 @@ internal fun SettingsSearchOverlay(
     onDismiss: () -> Unit,
     entries: List<SettingsSearchEntry<StarroadRoute>>,
     blurActive: Boolean,
+    quickJumpEntries: List<SettingsSearchEntry<StarroadRoute>> = emptyList(),
     wideLayout: Boolean = false,
     onSelect: (SettingsSearchEntry<StarroadRoute>) -> Unit,
     modifier: Modifier = Modifier,
@@ -181,6 +182,35 @@ internal fun SettingsSearchOverlay(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (trimmed.isEmpty() && quickJumpEntries.isNotEmpty()) {
+                item(key = "settings_search_quick_jump") {
+                    SearchResultWidthSlot(wideLayout = wideLayout) {
+                        CardSection(title = tr("settings.search_quick_title")) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = AppCardRadius,
+                                insideMargin = PaddingValues(0.dp),
+                            ) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    quickJumpEntries.forEach { entry ->
+                                        SettingsSearchResultRow(
+                                            root = settingsDisplayRoot(entry.route),
+                                            entry = entry,
+                                            query = "",
+                                            showIcon = true,
+                                            onClick = {
+                                                focusManager.clearFocus()
+                                                keyboardController?.hide()
+                                                onSelect(entry)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             if (trimmed.isNotEmpty() && grouped.isEmpty()) {
                 item(key = "settings_search_empty") {
                     SearchResultWidthSlot(wideLayout = wideLayout) {
@@ -441,10 +471,14 @@ internal fun SettingsHomeScreen(
             }
         }
 
+        val quickJumpEntries = remember(developerMode, Languages.current) {
+            buildSettingsQuickJumpEntries(developerMode)
+        }
         SettingsSearchOverlay(
             expanded = searchExpanded,
             onDismiss = { onSearchExpandedChange(false) },
             entries = searchEntries,
+            quickJumpEntries = quickJumpEntries,
             blurActive = blurActive,
             wideLayout = wideLayout,
             onSelect = { entry ->

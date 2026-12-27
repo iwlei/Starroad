@@ -269,11 +269,15 @@ internal fun TabletSettingsScreen(
             }
         }
 
+        val quickJumpEntries = remember(developerMode, Languages.current) {
+            buildSettingsQuickJumpEntries(developerMode)
+        }
         // Compose overlay AFTER right pane so its back handling wins when expanded.
         SettingsSearchOverlay(
             expanded = searchExpanded,
             onDismiss = { onSearchExpandedChange(false) },
             entries = searchEntries,
+            quickJumpEntries = quickJumpEntries,
             blurActive = blurActive,
             wideLayout = true,
             onSelect = { entry ->

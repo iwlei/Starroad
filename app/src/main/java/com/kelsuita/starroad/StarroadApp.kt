@@ -357,6 +357,13 @@ internal fun StarroadApp(
     }
 
     val wideLayout = isMiuixWideWindow()
+    fun pushSettingsTarget(route: StarroadRoute) {
+        if (isSettingsDetailRoute(route)) {
+            settingsRouteChain(route).forEach(::pushRoute)
+        } else {
+            pushRoute(route)
+        }
+    }
     fun openSettingsEntry(route: StarroadRoute) {
         if (wideLayout && isSettingsDetailRoute(route)) {
             Snapshot.withMutableSnapshot {
@@ -366,7 +373,7 @@ internal fun StarroadApp(
             settingsRootFromFlattenedTab = true
             pushRoute(StarroadRoute.SettingsRoot)
         } else {
-            pushRoute(route)
+            pushSettingsTarget(route)
         }
     }
     val windowWidthDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
@@ -1576,9 +1583,9 @@ internal fun StarroadApp(
                                 wideLayout = false,
                                 searchExpanded = settingsSearchExpanded,
                                 onSearchExpandedChange = { settingsSearchExpanded = it },
-                                onOpenRoute = ::pushRoute,
+                                onOpenRoute = ::pushSettingsTarget,
                                 onSelectSearchEntry = { entry ->
-                                    pushRoute(entry.route)
+                                    pushSettingsTarget(entry.route)
                                     entry.flashKey?.let(PreferenceFlash::trigger)
                                 },
                                 showBackButton = true,
