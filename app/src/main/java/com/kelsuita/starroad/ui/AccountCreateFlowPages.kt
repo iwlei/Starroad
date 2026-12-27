@@ -4,8 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -47,6 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
@@ -79,8 +79,14 @@ internal fun AccountTypeSelectPage(
     val pageBackdrop = rememberLayerBackdrop(backgroundColor = pageBackground)
     val scrollController = rememberLazyScrollController()
 
-    var showNewGroupDialog by remember { mutableStateOf(false) }
-    val newGroupNameState = rememberTextFieldState()
+    var showGroupEditor by remember { mutableStateOf(false) }
+    var editingGroup by remember { mutableStateOf<AccountGroupEntity?>(null) }
+    var actionTargetGroup by remember { mutableStateOf<AccountGroupEntity?>(null) }
+    var showActionSheet by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var deleteTargetGroup by remember { mutableStateOf<AccountGroupEntity?>(null) }
+    val groupNameState = rememberTextFieldState()
+    val groupRemarkState = rememberTextFieldState()
 
     val builtInTypes = remember(com.kelsuita.starroad.data.Languages.current) {
         listOf(
@@ -115,8 +121,10 @@ internal fun AccountTypeSelectPage(
                 actions = {
                     TopBarIconButton(
                         onClick = {
-                            newGroupNameState.setTextAndPlaceCursorAtEnd("")
-                            showNewGroupDialog = true
+                            editingGroup = null
+                            groupNameState.setTextAndPlaceCursorAtEnd("")
+                            groupRemarkState.setTextAndPlaceCursorAtEnd("")
+                            showGroupEditor = true
                         },
                         icon = iconAdd,
                         contentDescription = tr("account.edit.custom_type_title"),
@@ -180,15 +188,35 @@ internal fun AccountTypeSelectPage(
                                         val spec = remember { AccountIconRegistry.defaultForType(100) }
                                         BasicComponent(
                                             title = group.name,
+                                            summary = group.remark?.takeIf { it.isNotBlank() } ?: tr("account.type_sub.custom"),
                                             startAction = {
                                                 AccountIconSpecBadge(spec = spec, sizeDp = 34, cornerDp = 10)
                                             },
                                             endActions = {
-                                                Icon(
-                                                    imageVector = iconChevronForward,
-                                                    contentDescription = null,
-                                                    tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                                                )
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                                ) {
+                                                    IconButton(
+                                                        onClick = {
+                                                            actionTargetGroup = group
+                                                            showActionSheet = true
+                                                        },
+                                                        modifier = Modifier.size(36.dp),
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = iconMore,
+                                                            contentDescription = tr("common.more"),
+                                                            tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                                            modifier = Modifier.size(20.dp),
+                                                        )
+                                                    }
+                                                    Icon(
+                                                        imageVector = iconChevronForward,
+                                                        contentDescription = null,
+                                                        tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                                    )
+                                                }
                                             },
                                             onClick = { onSelectType(group.id.toInt()) },
                                         )
@@ -202,35 +230,120 @@ internal fun AccountTypeSelectPage(
         }
     }
 
+    AppBottomSheet(
+        show = showActionSheet,
+        title = actionTargetGroup?.name ?: tr("account.create.custom_types"),
+        onDismissRequest = { showActionSheet = false },
+    ) { sheetPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = sheetPadding.calculateTopPadding() + 8.dp,
+                    bottom = sheetPadding.calculateBottomPadding() + 20.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SheetCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                BasicComponent(
+                    title = tr("common.edit"),
+                    startAction = { Icon(iconEdit, null, tint = MiuixTheme.colorScheme.onSurface) },
+                    onClick = {
+                        val g = actionTargetGroup
+                        showActionSheet = false
+                        if (g != null) {
+                            editingGroup = g
+                            groupNameState.setTextAndPlaceCursorAtEnd(g.name)
+                            groupRemarkState.setTextAndPlaceCursorAtEnd(g.remark.orEmpty())
+                            showGroupEditor = true
+                        }
+                    },
+                )
+                BasicComponent(
+                    title = tr("common.delete"),
+                    startAction = { Icon(iconDelete, null, tint = MiuixTheme.colorScheme.error) },
+                    onClick = {
+                        val g = actionTargetGroup
+                        showActionSheet = false
+                        if (g != null) {
+                            deleteTargetGroup = g
+                            showDeleteConfirm = true
+                        }
+                    },
+                )
+            }
+        }
+    }
+
     AppDialog(
-        show = showNewGroupDialog,
-        title = tr("account.edit.custom_type_title"),
-        onDismissRequest = { showNewGroupDialog = false },
+        show = showGroupEditor,
+        title = tr(if (editingGroup == null) "account.edit.custom_type_title" else "account.create.edit_custom_type"),
+        onDismissRequest = { showGroupEditor = false },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SheetTextField(
-                state = newGroupNameState,
+                state = groupNameState,
                 label = tr("account.edit.type_name"),
                 useLabelAsPlaceholder = true,
                 lineLimits = TextFieldLineLimits.SingleLine,
                 modifier = Modifier.fillMaxWidth(),
             )
+            SheetTextField(
+                state = groupRemarkState,
+                label = tr("account.edit.remark"),
+                useLabelAsPlaceholder = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                modifier = Modifier.fillMaxWidth(),
+            )
             DialogActionRow(
-                onDismiss = { showNewGroupDialog = false },
+                onDismiss = { showGroupEditor = false },
                 onConfirm = {
-                    val clean = newGroupNameState.text.toString().trim()
+                    val clean = groupNameState.text.toString().trim()
+                    val remark = groupRemarkState.text.toString().trim().ifEmpty { null }
                     if (clean.isNotEmpty()) {
+                        val target = editingGroup
                         scope.launch {
-                            val newId = masterRepo.createCustomAccountGroup(clean)
-                            showNewGroupDialog = false
-                            onShowNotice(tr("common.saved"))
-                            onSelectType(newId.toInt())
+                            if (target == null) {
+                                val newId = masterRepo.createCustomAccountGroup(clean, remark)
+                                showGroupEditor = false
+                                onShowNotice(tr("common.saved"))
+                                onSelectType(newId.toInt())
+                            } else {
+                                masterRepo.updateCustomAccountGroup(target.id, clean, remark)
+                                showGroupEditor = false
+                                onShowNotice(tr("common.saved"))
+                            }
                         }
                     }
                 },
             )
         }
     }
+
+    AppConfirmDialog(
+        show = showDeleteConfirm,
+        title = tr("common.delete"),
+        summary = tr("account.create.delete_custom_type_confirm", deleteTargetGroup?.name.orEmpty()),
+        confirmText = tr("common.delete"),
+        destructive = true,
+        onConfirm = {
+            val target = deleteTargetGroup
+            showDeleteConfirm = false
+            if (target != null) {
+                scope.launch {
+                    val blocking = masterRepo.deleteCustomAccountGroup(target.id)
+                    if (blocking != null) {
+                        onShowNotice(tr("account.create.delete_custom_type_in_use", blocking))
+                    } else {
+                        onShowNotice(tr("common.deleted"))
+                    }
+                }
+            }
+        },
+        onDismissRequest = { showDeleteConfirm = false },
+    )
 }
 
 private data class AccountPresetEntry(
@@ -426,14 +539,12 @@ internal fun AccountIconPickerSheet(
         else AccountIconRegistry.resolveSpec(selectedIconName, selectedIconRes, accountType)
     }
 
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri != null) {
-            scope.launch {
-                val saved = saveCustomAccountIcon(context, uri)
-                if (saved != null) {
-                    onSelectCustomFile(saved)
-                    onDismiss()
-                }
+    val imagePicker = rememberSquareImageCropPicker(outputSizePx = 200) { uri: Uri ->
+        scope.launch {
+            val saved = saveCustomAccountIcon(context, uri)
+            if (saved != null) {
+                onSelectCustomFile(saved)
+                onDismiss()
             }
         }
     }
@@ -566,6 +677,12 @@ private suspend fun saveCustomAccountIcon(context: Context, uri: Uri): String? =
             scaled.compress(Bitmap.CompressFormat.PNG, 95, fos)
         }
         scaled.recycle()
+        if (uri.scheme == "file") {
+            uri.path?.let { path ->
+                val src = File(path)
+                if (src.parentFile?.name == "cover_crop") src.delete()
+            }
+        }
         fileName
     }.getOrNull()
 }
