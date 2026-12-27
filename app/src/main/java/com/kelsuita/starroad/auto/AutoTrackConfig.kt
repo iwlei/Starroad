@@ -25,7 +25,6 @@ object AutoTrackConfig {
     private const val KEY_KEEPALIVE_PIXEL = "auto_keepalive_pixel"
     private const val KEY_KEEPALIVE_SHOW_RECORD = "auto_keepalive_show_record"
     private const val KEY_KEEPALIVE_SHOW_TEMPLATE = "auto_keepalive_show_template"
-    private const val KEY_KEEPALIVE_SHOW_LEFT_ICON = "auto_keepalive_show_left_icon"
     private const val KEY_KEEPALIVE_BOOK_ID = "auto_keepalive_book_id"
 
     /** Slot hidden. */
@@ -59,6 +58,9 @@ object AutoTrackConfig {
 
     /** Any click opens the app. */
     const val NOTIFY_CLICK_TAP_OPEN_ONLY = 2
+
+    /** Tapping the notification opens Quick Record. */
+    const val NOTIFY_CLICK_RECORD = 3
     private const val KEY_AUTO_CHANNEL_TAG = "auto_channel_tag"
     private const val KEY_DEFAULT_ACCOUNT_ID = "auto_default_account_id"
     private const val KEY_DEFAULT_EXPENSE_SMALL_ID = "auto_default_expense_small_id"
@@ -134,12 +136,12 @@ object AutoTrackConfig {
             return migrated
         }
         return p.getInt(KEY_KEEPALIVE_CLICK_ACTION, NOTIFY_CLICK_TAP_TOGGLE_ICON_OPEN)
-            .coerceIn(NOTIFY_CLICK_TAP_OPEN_ICON_TOGGLE, NOTIFY_CLICK_TAP_OPEN_ONLY)
+            .coerceIn(NOTIFY_CLICK_TAP_OPEN_ICON_TOGGLE, NOTIFY_CLICK_RECORD)
     }
 
     fun setKeepAliveNotifClickAction(ctx: Context, action: Int) {
         prefs(ctx).edit {
-            putInt(KEY_KEEPALIVE_CLICK_ACTION, action.coerceIn(NOTIFY_CLICK_TAP_OPEN_ICON_TOGGLE, NOTIFY_CLICK_TAP_OPEN_ONLY))
+            putInt(KEY_KEEPALIVE_CLICK_ACTION, action.coerceIn(NOTIFY_CLICK_TAP_OPEN_ICON_TOGGLE, NOTIFY_CLICK_RECORD))
             putBoolean(KEY_KEEPALIVE_CLICK_ACTION_V2, true)
         }
         StarroadAccessibilityService.refreshRunningInstance()
@@ -154,12 +156,6 @@ object AutoTrackConfig {
     fun isKeepAliveShowTemplateButton(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_KEEPALIVE_SHOW_TEMPLATE, true)
     fun setKeepAliveShowTemplateButton(ctx: Context, v: Boolean) {
         prefs(ctx).edit { putBoolean(KEY_KEEPALIVE_SHOW_TEMPLATE, v) }
-        StarroadAccessibilityService.refreshRunningInstance()
-    }
-
-    fun isKeepAliveShowLeftIcon(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_KEEPALIVE_SHOW_LEFT_ICON, true)
-    fun setKeepAliveShowLeftIcon(ctx: Context, v: Boolean) {
-        prefs(ctx).edit { putBoolean(KEY_KEEPALIVE_SHOW_LEFT_ICON, v) }
         StarroadAccessibilityService.refreshRunningInstance()
     }
 

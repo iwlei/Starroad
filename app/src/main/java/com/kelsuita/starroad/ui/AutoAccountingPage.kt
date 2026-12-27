@@ -131,7 +131,6 @@ internal fun AutoAccountingPage(
     var keepAliveClickAction by remember { mutableIntStateOf(AutoTrackConfig.keepAliveNotifClickAction(context)) }
     var keepAliveShowRecord by remember { mutableStateOf(AutoTrackConfig.isKeepAliveShowRecordButton(context)) }
     var keepAliveShowTemplate by remember { mutableStateOf(AutoTrackConfig.isKeepAliveShowTemplateButton(context)) }
-    var keepAliveShowLeftIcon by remember { mutableStateOf(AutoTrackConfig.isKeepAliveShowLeftIcon(context)) }
     var keepAliveBookId by remember { mutableLongStateOf(AutoTrackConfig.keepAliveNotifBookId(context)) }
     var keepAlivePixel by remember { mutableStateOf(AutoTrackConfig.isKeepAlivePixelEnabled(context)) }
     var autoChannelTag by remember { mutableStateOf(AutoTrackConfig.isAutoChannelTagEnabled(context)) }
@@ -344,15 +343,6 @@ internal fun AutoAccountingPage(
                                             keepAliveShowTemplate = it
                                         },
                                     )
-                                    SwitchPreference(
-                                        title = tr("auto.keepalive_show_left_icon"),
-                                        summary = tr("auto.keepalive_show_left_icon_summary"),
-                                        checked = keepAliveShowLeftIcon,
-                                        onCheckedChange = {
-                                            AutoTrackConfig.setKeepAliveShowLeftIcon(context, it)
-                                            keepAliveShowLeftIcon = it
-                                        },
-                                    )
                                     val keepAliveBooks = remember(books) { books.filter { it.isDeleted == 0 } }
                                     val keepAliveBookChoices = remember(keepAliveBooks, com.kelsuita.starroad.data.Languages.current) {
                                         buildList {
@@ -401,12 +391,13 @@ internal fun AutoAccountingPage(
                                         tr("auto.keepalive_click_tap_open_icon_toggle"),
                                         tr("auto.keepalive_click_tap_toggle_icon_open"),
                                         tr("auto.keepalive_click_open_only"),
+                                        tr("auto.keepalive_click_record"),
                                     )
                                     AppDropdownPreference(
                                         title = tr("auto.keepalive_click_action"),
                                         items = clickActionLabels,
                                         selectedIndex = keepAliveClickAction
-                                            .coerceIn(0, AutoTrackConfig.NOTIFY_CLICK_TAP_OPEN_ONLY),
+                                            .coerceIn(0, AutoTrackConfig.NOTIFY_CLICK_RECORD),
                                         onSelectedIndexChange = { idx ->
                                             keepAliveClickAction = idx
                                             AutoTrackConfig.setKeepAliveNotifClickAction(context, idx)

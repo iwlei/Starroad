@@ -8,13 +8,11 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import com.kelsuita.starroad.MainActivity
 import com.kelsuita.starroad.R
@@ -42,10 +40,11 @@ import kotlinx.coroutines.withContext
  * Isolated keep-alive & dynamic package-filter helper for [StarroadAccessibilityService].
  * Kept completely separate from Tally-ported rule engine files so upstream rule sync stays conflict-free.
  *
- * Foreground notification mirrors Xiaoxing's persistent auto-accounting bar:
+ * Foreground notification mirrors Xiaoxing's persistent auto-accounting bar using the standard
+ * system notification template (no custom RemoteViews):
  * - Configurable book scope, up to 2 data slots (statistics / account balance / credit recommendation / none).
- * - Optional left icon and quick action buttons (record / template) with configurable click behavior.
- * - Tapping the notification body or left icon toggles pause/resume or opens the app.
+ * - Optional quick action buttons (record / template) with configurable tap behavior.
+ * - Tapping the notification toggles pause/resume or opens the app.
  */
 object AutoKeepAliveHelper {
     private const val CHANNEL_ID = "starroad_auto_keepalive"
@@ -211,10 +210,13 @@ object AutoKeepAliveHelper {
             }
             val clickAction = AutoTrackConfig.keepAliveNotifClickAction(service)
             val tapTogglesPause = clickAction == AutoTrackConfig.NOTIFY_CLICK_TAP_TOGGLE_ICON_OPEN
-            val iconTogglesPause = clickAction == AutoTrackConfig.NOTIFY_CLICK_TAP_OPEN_ICON_TOGGLE
+            val tapOpensRecord = clickAction == AutoTrackConfig.NOTIFY_CLICK_RECORD
             val openAppPi = routeIntent(null, 4109)
-            val contentPi = if (tapTogglesPause) togglePausePi else openAppPi
-            val leftIconPi = if (iconTogglesPause) togglePausePi else openAppPi
+            val contentPi = when {
+                tapTogglesPause -> togglePausePi
+                tapOpensRecord -> routeIntent("detail_create", 4113)
+                else -> openAppPi
+            }
             val title = if (isPaused) {
                 tr("auto.keepalive_paused_title", dataLine)
             } else {
@@ -223,37 +225,16 @@ object AutoKeepAliveHelper {
             val body = when {
                 isPaused && tapTogglesPause ->
                     tr("auto.keepalive_paused_body_toggle")
+                isPaused && tapOpensRecord ->
+                    tr("auto.keepalive_paused_body_record")
                 isPaused ->
                     tr("auto.keepalive_paused_body_open")
                 tapTogglesPause ->
                     tr("auto.keepalive_active_body_toggle")
+                tapOpensRecord ->
+                    tr("auto.keepalive_active_body_record")
                 else ->
                     tr("auto.keepalive_active_body_open")
-            }
-
-            val nightMode = (service.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-            val showLeftIcon = AutoTrackConfig.isKeepAliveShowLeftIcon(service)
-            val contentViews = RemoteViews(service.packageName, R.layout.notification_keepalive).apply {
-                setTextViewText(R.id.keepalive_title, title)
-                setTextViewText(R.id.keepalive_text, body)
-                setTextColor(
-                    R.id.keepalive_title,
-                    if (nightMode) 0xFFFFFFFF.toInt() else 0xFF000000.toInt(),
-                )
-                setTextColor(
-                    R.id.keepalive_text,
-                    if (nightMode) 0xB3FFFFFF.toInt() else 0x99000000.toInt(),
-                )
-                setOnClickPendingIntent(R.id.keepalive_root, contentPi)
-                setOnClickPendingIntent(R.id.keepalive_title, contentPi)
-                setOnClickPendingIntent(R.id.keepalive_text, contentPi)
-                if (showLeftIcon) {
-                    setViewVisibility(R.id.keepalive_icon, View.VISIBLE)
-                    setOnClickPendingIntent(R.id.keepalive_icon, leftIconPi)
-                } else {
-                    setViewVisibility(R.id.keepalive_icon, View.GONE)
-                }
             }
 
             val builder = NotificationCompat.Builder(service, CHANNEL_ID)
@@ -264,9 +245,8 @@ object AutoKeepAliveHelper {
                 .setSilent(true)
                 .setOnlyAlertOnce(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setCategory(NotificationCompat.CATEGORY_SERVICE)
                 .setContentIntent(contentPi)
-                .setCustomContentView(contentViews)
-                .setCustomBigContentView(contentViews)
                 .addAction(
                     0,
                     tr(if (isPaused) "auto.keepalive_action_resume" else "auto.keepalive_action_pause"),
