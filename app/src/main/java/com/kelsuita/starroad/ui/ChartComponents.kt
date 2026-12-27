@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +30,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -56,11 +58,12 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
+import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.glass.glassPress
-import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
@@ -227,77 +230,127 @@ internal fun ChartPeriodControlCard(
 ) {
     val latestOnPrev by rememberUpdatedState(onPrev)
     val latestOnNext by rememberUpdatedState(onNext)
+    val blurActive = LocalBlurActive.current
+    val cardBg = MiuixTheme.colorScheme.surfaceContainer
+    val cardBackdrop = rememberLayerBackdrop(backgroundColor = cardBg)
+
     Card(
         modifier = modifier.fillMaxWidth(),
         cornerRadius = AppCardRadius,
-        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+        insideMargin = PaddingValues(0.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .pointerInput(arrowsEnabled) {
-                    if (!arrowsEnabled) return@pointerInput
-                    var dragTotal = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { dragTotal = 0f },
-                        onHorizontalDrag = { _, dragAmount -> dragTotal += dragAmount },
-                        onDragEnd = {
-                            if (dragTotal > 48f) latestOnPrev()
-                            else if (dragTotal < -48f) latestOnNext()
-                        },
-                    )
-                },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            if (arrowsEnabled) {
-                IconButton(
-                    onClick = onPrev,
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        imageVector = iconBack,
-                        contentDescription = tr("common.back"),
-                        tint = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            } else {
-                Spacer(Modifier.width(40.dp))
-            }
-
-            val blurActive = LocalBlurActive.current
+        Box(modifier = Modifier.fillMaxWidth()) {
             if (blurActive) {
-                val cardBg = MiuixTheme.colorScheme.surfaceContainer
-                val pillBackdrop = rememberLayerBackdrop(backgroundColor = cardBg)
-                val capsuleShape = remember { GlassShape(16.dp) }
-                val capsuleInteraction = remember { MutableInteractionSource() }
-                val pillMaterial = GlassTopAppBarDefaults.buttonMaterial()
-                val pillStroke = GlassTopAppBarDefaults.buttonStroke()
-                Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .layerBackdrop(cardBackdrop)
+                        .background(cardBg),
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(arrowsEnabled) {
+                        if (!arrowsEnabled) return@pointerInput
+                        var dragTotal = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragTotal = 0f },
+                            onHorizontalDrag = { _, dragAmount -> dragTotal += dragAmount },
+                            onDragEnd = {
+                                if (dragTotal > 48f) latestOnPrev()
+                                else if (dragTotal < -48f) latestOnNext()
+                            },
+                        )
+                    }
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                if (arrowsEnabled) {
+                    IconButton(
+                        onClick = onPrev,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            imageVector = iconBack,
+                            contentDescription = tr("common.back"),
+                            tint = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.width(40.dp))
+                }
+
+                val pillHeight = 36.dp
+                if (blurActive) {
+                    val capsuleShape = GlassTabRowDefaults.shape(pillHeight)
+                    val capsuleInteraction = remember { MutableInteractionSource() }
+                    val pillMaterial = GlassTopAppBarDefaults.buttonMaterial()
+                    val pillStroke = GlassTopAppBarDefaults.buttonStroke()
                     Box(
                         modifier = Modifier
-                            .matchParentSize()
-                            .layerBackdrop(pillBackdrop)
-                            .background(cardBg),
-                    )
+                            .weight(1f, fill = false)
+                            .padding(horizontal = 6.dp)
+                            .height(pillHeight)
+                            .glassPress(capsuleInteraction, enabled = true),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .glassPanel(
+                                    backdrop = cardBackdrop,
+                                    shape = capsuleShape,
+                                    material = pillMaterial,
+                                    stroke = pillStroke,
+                                    shadow = GlassShadows.Float,
+                                    shading = false,
+                                    fallback = Modifier
+                                        .clip(CircleShape)
+                                        .background(MiuixTheme.colorScheme.surfaceContainerHigh),
+                                ),
+                        )
+                        Row(
+                            modifier = Modifier
+                                .height(pillHeight)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = capsuleInteraction,
+                                    indication = null,
+                                    onClick = onOpenPicker,
+                                )
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = periodLabel,
+                                style = MiuixTheme.textStyles.body1.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = MiuixTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            MiuixExpandArrow(
+                                expanded = expanded,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                            )
+                        }
+                    }
+                } else {
                     Row(
                         modifier = Modifier
-                            .glassPress(capsuleInteraction, enabled = true)
-                            .glassPanel(
-                                backdrop = pillBackdrop,
-                                shape = capsuleShape,
-                                material = pillMaterial,
-                                stroke = pillStroke,
-                                shadow = null,
-                                fallback = Modifier.squircleSurface(MiuixTheme.colorScheme.surfaceContainerHigh, 16.dp),
-                            )
-                            .clickable(
-                                interactionSource = capsuleInteraction,
-                                indication = null,
-                                onClick = onOpenPicker,
-                            )
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .weight(1f, fill = false)
+                            .padding(horizontal = 6.dp)
+                            .height(pillHeight)
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                            .clickable(onClick = onOpenPicker)
+                            .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -317,47 +370,22 @@ internal fun ChartPeriodControlCard(
                         )
                     }
                 }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .squircleSurface(MiuixTheme.colorScheme.surfaceContainerHigh, 16.dp)
-                        .squircleClip(16.dp)
-                        .clickable(onClick = onOpenPicker)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = periodLabel,
-                        style = MiuixTheme.textStyles.body1.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = MiuixTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    MiuixExpandArrow(
-                        expanded = expanded,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                    )
-                }
-            }
 
-            if (arrowsEnabled) {
-                IconButton(
-                    onClick = onNext,
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        imageVector = iconChevronForward,
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp),
-                    )
+                if (arrowsEnabled) {
+                    IconButton(
+                        onClick = onNext,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            imageVector = iconChevronForward,
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.width(40.dp))
                 }
-            } else {
-                Spacer(Modifier.width(40.dp))
             }
         }
     }
