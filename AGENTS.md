@@ -51,7 +51,7 @@ app/src/main/java/com/kelsuita/starroad/
 └── ui/                           # 全部 Compose 页面与共享组件
     ├── Cards.kt                  # CardSection、Card、AppCardRadius(20.dp)、Insets/FAB/AppBackHandler、深浅色收支语义色
     ├── Dialogs.kt                # AppDialog、DialogActionRow、DialogTextButton、AppConfirmDialog 等（会话内锁定宿主）
-    ├── GlassComponents.kt        # AppBottomSheet（内置 imePadding & 宿主锁定）、SegmentedTypeRow、sheetMaxHeight、SheetTextAction
+    ├── GlassComponents.kt        # AppBottomSheet（内置 imePadding & 宿主锁定）、SegmentedTypeRow、ScrollableDimensionTabRow、sheetMaxHeight、SheetTextAction
     ├── PreferenceFlash.kt        # LazyScrollController / SettingsScrollController（derivedStateOf isScrolled）与搜索闪烁定位
     ├── StarroadTopAppBar.kt      # GlassTopAppBar / TopAppBar / SmallTopAppBar 统一封装
     ├── HomePage.kt / HomeBookPicker.kt  # 首页与 Eta 风格账本胶囊/玻璃弹层（超 8 本回落搜索弹窗）、无预算空态卡
@@ -64,7 +64,7 @@ app/src/main/java/com/kelsuita/starroad/
     ├── DetailCreateSheets.kt     # 记一笔独立弹窗（币种、优惠、退款列表/编辑、标签/角色选择器、memberAmount `{"data":[...]}` 解析）
     ├── DetailListPage.kt         # 统一 DetailListRow（全站复用）与多选批处理栏（长按 ActionSheet、选择态返回优先退出）
     ├── DetailLinkPage.kt         # 交易关联详情页（汇总/重命名/复制/取消关联/批量移出）
-    ├── ChartPage.kt / ChartRankPage.kt  # 报表首页（关闭 MPAndroidChart 触摸拦截、顶栏滑切、统一两位小数）与完整图表排行详情页
+    ├── ChartPage.kt / ChartComponents.kt / ChartRankPage.kt  # 报表首页（标准折叠顶栏「报表」+ Eta 账本胶囊 + 顶部周期卡片 + 小星 3 Tab 周期选择器 + ScrollableDimensionTabRow + 关闭 MPAndroidChart 触摸拦截）与完整图表排行详情页
     ├── CustomFontSettingsPage.kt # 对齐星愿的自定义字体页（跟随系统/梦源宋体下载/本地导入/fvar 字重，无作用范围，硬编码预览文案）
     ├── ContributorsPage.kt       # 关于页 HyperCeiler 风格作者卡 + 贡献者二级页
     └── *Page.kt                  # 其余业务页面与设置二级页
@@ -92,8 +92,8 @@ app/src/main/java/com/kelsuita/starroad/
    - 卡片圆角统一 `AppCardRadius`（`20.dp`）；局部容器/徽章/胶囊/日历格/拖拽浮起态使用 `squircleClip` / `squircleSurface` / `squircleBorder` / `squircleBackground`。
    - 卡片内用留白与分组区分内容，不要手绘水平分割线。
 
-5. **分段切换器与滚动性能规范**
-   - 分段切换统一使用 `SegmentedTypeRow`（账户选择器“单账户 / 组合付款”保持 `primaryFallback = true`）。
+5. **分段切换器、维度 TabRow 与滚动性能规范**
+   - 少量等宽分段切换统一使用 `SegmentedTypeRow`（账户选择器“单账户 / 组合付款”保持 `primaryFallback = true`）；多维度横向滚动切换（如报表/排行榜维度栏）统一使用 `ScrollableDimensionTabRow`（模糊开启走 `GlassScrollableTabRow` + 独立同级 `LayerBackdrop` + `shadow = null` + `GlassTabRowDefaults.primaryColors()`，模糊关闭回退 `TabRowWithContour`）。
    - 列表/页面滚动状态 `isScrolled` 必须通过 `derivedStateOf`（或 `rememberLazyScrollController()` / `rememberSettingsScrollController()`）读取，**禁止**在组合体顶层裸读 `scrollBehavior.state.overscrollOffset`；配合 `overScrollVertical` 的 `LazyColumn` 需传 `overscrollEffect = null`。
 
 6. **安全区、单双栏与 Edge-to-Edge 沉浸**
@@ -122,7 +122,12 @@ app/src/main/java/com/kelsuita/starroad/
      - 收支模式无热力底色并同时展示绿色收入与红色支出（最多 2 行）；支出/收入/结余模式按当月均值 5 档透明度（`0.10..0.50`）显示热力背景及单行红/绿金额，结余正数带 `+` 且为绿、负数为红。
    - **账户页与资产报表（对齐小星）**：
      - 账户页顶栏右侧按钮顺序为 `添加账户 (iconAdd)` + `8.dp` + `资产报表 (iconChart)` + `8.dp` + `更多`（收纳搜索账户、隐藏账户、账户排序、展开/收起所有）。
-     - 资产报表为独立二级页（`StarroadRoute.AssetReport` / `AssetReportPage.kt` + `AssetReportEngine.kt`）：包含资产构成饼图、负债构成饼图（中心切换占比/金额）、净资产趋势折线图（可点击查点）、历期净资产变化明细表与右上角报表设置弹窗（显示开关与 5–10 切片数）；每张卡片的 `SegmentedTypeRow`（账户/类型、月统计/年统计）位于卡片上方（标题下方、图表上方）。
+     - 资产报表为独立二级页（`StarroadRoute.AssetReport` / `AssetReportPage.kt` + `AssetReportEngine.kt`）：包含资产构成饼图、负债构成饼图（中心切换占比/金额）、净资产趋势折线图（可点击查点）、历期净资产变化明细表与右上角报表设置弹窗（显示开关与 5–10 切片数）；每张卡片的 `SegmentedTypeRow`（账户/类型、月统计/年统计）位于卡片上方（标题下方、图表上方），历期表头（截止日期 / 本期变化 / 净资产）合入历期卡片内部。
+   - **报表页与图表排行（Miuix 化与小星对齐）**：
+     - 底栏标签与页面标题统一为「报表」；`ChartPage.kt` 使用标准可折叠 `StarroadTopAppBar(title = "报表", expandable = true)` + 双 `LayerBackdrop` + `MiuixScrollBehavior` + `overScrollVertical` 滚动联动，右侧操作为规范 `TopBarIconButton`（隐藏金额 + `8.dp` + 报表设置）。
+     - 多账本时顶栏左侧放置 Eta 风格玻璃账本范围胶囊（模糊开启走 `ChartScopePopup` / `GlassTransformPopup`，关闭走 `ChartScopeDropdownPopup` / `OverlayListPopup`），不再在列表中重复放置账本卡片，支持全部账本 / 单账本 / 多账本组合。
+     - 列表首项为紧凑 Miuix 周期控制卡 `ChartPeriodControlCard`（左箭头 / 周期胶囊 / 右箭头，支持横滑切期并用 `rememberUpdatedState` 防闭包过期），点击弹出对齐小星的 `ChartPeriodPickerSheet`（按月 3×4 + 本月、按年 5×3 + 今年、自定义含全部/今日/本周/近7~365天及起止日期滚轮）；按月/按年切换必须按 `DatePeriods.clampMonthStart(monthStart)` 构造锚点，自定义区间需按实际区间重算 `ChartSummary`。
+     - 报表主页各卡片（支出/收入/对比/小结）外层统一使用 `CardSection(SmallTitle)` 分区，内部摘要行使用 `squircleSurface(surfaceContainerHigh, 14.dp)` 柔和横幅与 `tnum` 等宽数字，底部弹窗均用 `SheetCard` 包裹；`ChartPage` 与 `ChartRankPage` 统一使用 `ScrollableDimensionTabRow`（旧 `ChartDimensionTabBar` 已移除）。
    - **声明式设置架构、星愿风格图标与首页预算卡约定**：
      - 「深色模式纯黑背景」开关保留在 `monetEnabled` 折叠区内（用户明确要求）。
      - 「自定义字体」入口位于「外观与交互 → 主题」卡片内（模糊效果与收支配色之间），完整对齐星愿（跟随系统 / 梦源宋体 Full VF 前台服务下载 / 本地导入 / `fvar` 字重滑块），**不提供作用范围选项**（始终全局生效），预览文案硬编码为中文 `睡起觉微寒 梅花鬓上残`、英文 `The Quick Brown Fox Jumps`、数字 `0123456789 !@#$%&`。
