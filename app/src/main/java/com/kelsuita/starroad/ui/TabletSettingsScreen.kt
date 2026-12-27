@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.kelsuita.starroad.StarroadRoute
 import com.kelsuita.starroad.data.FeatureSwitches
+import com.kelsuita.starroad.data.Languages
 import com.kelsuita.starroad.data.tr
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
