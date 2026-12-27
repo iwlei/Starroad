@@ -71,7 +71,10 @@ import com.kelsuita.starroad.sync.WebDavBackupLock
 import com.kelsuita.starroad.sync.WebDavBackupService
 import com.kelsuita.starroad.sync.lch.LchImportRepository
 import com.kelsuita.starroad.ui.AccountDetailPage
+import com.kelsuita.starroad.ui.AccountBankSelectPage
 import com.kelsuita.starroad.ui.AccountEditPage
+import com.kelsuita.starroad.ui.AccountIconRegistry
+import com.kelsuita.starroad.ui.AccountTypeSelectPage
 import com.kelsuita.starroad.ui.AccountSortPage
 import com.kelsuita.starroad.ui.AccountsPage
 import com.kelsuita.starroad.ui.AssetReportPage
@@ -216,7 +219,15 @@ internal sealed interface StarroadRoute : NavKey {
     @Serializable data object AssetReport : StarroadRoute
     @Serializable data object AccountSort : StarroadRoute
     @Serializable data class AccountDetail(val accountId: Long) : StarroadRoute
-    @Serializable data class AccountEdit(val accountId: Long? = null) : StarroadRoute
+    @Serializable data object AccountTypeSelect : StarroadRoute
+    @Serializable data class AccountBankSelect(val accountType: Int) : StarroadRoute
+    @Serializable data class AccountEdit(
+        val accountId: Long? = null,
+        val initialType: Int = 0,
+        val initialName: String = "",
+        val initialIcon: String = "",
+        val initialIconRes: Int = 0,
+    ) : StarroadRoute
     @Serializable data object SettingsRoot : StarroadRoute
     @Serializable data object BookManage : StarroadRoute
     @Serializable data object BookData : StarroadRoute
@@ -615,6 +626,8 @@ internal fun StarroadApp(
         when {
             topRoute == StarroadRoute.SettingsRoot || isSettingsDetailRoute(topRoute) -> moreTabIndex
             topRoute is StarroadRoute.AccountDetail ||
+                topRoute is StarroadRoute.AccountTypeSelect ||
+                topRoute is StarroadRoute.AccountBankSelect ||
                 topRoute is StarroadRoute.AccountEdit ||
                 topRoute == StarroadRoute.AccountSort ||
                 topRoute == StarroadRoute.AssetReport ->
@@ -925,7 +938,7 @@ internal fun StarroadApp(
                                                 database.accountDao().setGroupClosed(groupId, if (closed) 1 else 0)
                                             }
                                         },
-                                        onOpenAddAccount = { pushRoute(StarroadRoute.AccountEdit(null)) },
+                                        onOpenAddAccount = { pushRoute(StarroadRoute.AccountTypeSelect) },
                                         onOpenAssetReport = { pushRoute(StarroadRoute.AssetReport) },
                                         onOpenSortAccounts = { pushRoute(StarroadRoute.AccountSort) },
                                         onOpenAccountDetail = { id -> pushRoute(StarroadRoute.AccountDetail(id)) },
@@ -944,7 +957,7 @@ internal fun StarroadApp(
                                         configMap = configMap,
                                         amountsHidden = appearance.amountsHidden,
                                         onToggleAmountsHidden = onToggleAmountsHidden,
-                                        onOpenAddAccount = { pushRoute(StarroadRoute.AccountEdit(null)) },
+                                        onOpenAddAccount = { pushRoute(StarroadRoute.AccountTypeSelect) },
                                         onOpenChartSettings = { pushRoute(StarroadRoute.ChartSettings) },
                                         onSaveChartSummary = { key, value ->
                                             scope.launch {
@@ -1509,10 +1522,57 @@ internal fun StarroadApp(
                         )
                     }
 
+                    entry<StarroadRoute.AccountTypeSelect>(swipeDismiss = swipeDismissDir) {
+                        AccountTypeSelectPage(
+                            groups = accountGroups,
+                            masterRepo = masterDataRepository,
+                            onSelectType = { type ->
+                                if (type in 1..3) {
+                                    pushRoute(StarroadRoute.AccountBankSelect(type))
+                                } else {
+                                    val defIcon = AccountIconRegistry.defaultForType(type)
+                                    pushRoute(
+                                        StarroadRoute.AccountEdit(
+                                            accountId = null,
+                                            initialType = type,
+                                            initialIcon = defIcon.name,
+                                            initialIconRes = defIcon.iconResCode ?: 0,
+                                        ),
+                                    )
+                                }
+                            },
+                            onBack = { backStack.removeLastOrNull() },
+                            onShowNotice = ::showNotice,
+                        )
+                    }
+
+                    entry<StarroadRoute.AccountBankSelect>(swipeDismiss = swipeDismissDir) { route ->
+                        AccountBankSelectPage(
+                            accountType = route.accountType,
+                            onSelectPreset = { prefillName, iconName, iconRes ->
+                                pushRoute(
+                                    StarroadRoute.AccountEdit(
+                                        accountId = null,
+                                        initialType = route.accountType,
+                                        initialName = prefillName,
+                                        initialIcon = iconName,
+                                        initialIconRes = iconRes,
+                                    ),
+                                )
+                            },
+                            onBack = { backStack.removeLastOrNull() },
+                        )
+                    }
+
                     entry<StarroadRoute.AccountEdit>(swipeDismiss = swipeDismissDir) { route ->
                         val existing = route.accountId?.let { id -> accounts.firstOrNull { it.id == id } }
                         AccountEditPage(
                             existing = existing,
+                            currentBalanceCents = existing?.let { balances[it.id] ?: 0L } ?: 0L,
+                            initialType = route.initialType,
+                            initialName = route.initialName,
+                            initialIcon = route.initialIcon,
+                            initialIconRes = route.initialIconRes,
                             currencies = currenciesList,
                             groups = accountGroups,
                             accounts = accounts,
@@ -1520,6 +1580,20 @@ internal fun StarroadApp(
                             currentBookId = effectiveBookId,
                             masterRepo = masterDataRepository,
                             onBack = { backStack.removeLastOrNull() },
+                            onSaved = {
+                                if (existing == null) {
+                                    while (backStack.size > 1 && (
+                                        backStack.last() is StarroadRoute.AccountEdit ||
+                                            backStack.last() is StarroadRoute.AccountBankSelect ||
+                                            backStack.last() is StarroadRoute.AccountTypeSelect
+                                        )
+                                    ) {
+                                        backStack.removeLastOrNull()
+                                    }
+                                } else {
+                                    backStack.removeLastOrNull()
+                                }
+                            },
                             onShowNotice = ::showNotice,
                         )
                     }

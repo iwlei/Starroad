@@ -1,0 +1,571 @@
+package com.kelsuita.starroad.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.kelsuita.starroad.data.db.AccountGroupEntity
+import com.kelsuita.starroad.data.repo.MasterDataRepository
+import com.kelsuita.starroad.data.tr
+import java.io.File
+import java.io.FileOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+
+/**
+ * Xiaoxing Step 1 (`AccountTypeSelectActivity`): choose account type before creating an account.
+ * Built-in types 1 (debit), 2 (credit), 3 (network) proceed to [AccountBankSelectPage];
+ * all other types proceed straight to [AccountEditPage].
+ */
+@Composable
+internal fun AccountTypeSelectPage(
+    groups: List<AccountGroupEntity>,
+    masterRepo: MasterDataRepository,
+    onSelectType: (type: Int) -> Unit,
+    onBack: () -> Unit,
+    onShowNotice: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val pageBackground = MiuixTheme.colorScheme.surface
+    val blurActive = LocalBlurActive.current
+    val pageBackdrop = rememberLayerBackdrop(backgroundColor = pageBackground)
+    val scrollController = rememberLazyScrollController()
+
+    var showNewGroupDialog by remember { mutableStateOf(false) }
+    val newGroupNameState = rememberTextFieldState()
+
+    val builtInTypes = remember(com.kelsuita.starroad.data.Languages.current) {
+        listOf(
+            Triple(0, tr("accounts.group.cash"), tr("account.type_sub.cash")),
+            Triple(1, tr("accounts.group.debit"), tr("account.type_sub.debit")),
+            Triple(2, tr("accounts.group.credit"), tr("account.type_sub.credit")),
+            Triple(3, tr("accounts.group.network"), tr("account.type_sub.network")),
+            Triple(4, tr("accounts.group.investment"), tr("account.type_sub.investment")),
+            Triple(5, tr("accounts.group.prepaid"), tr("account.type_sub.prepaid")),
+            Triple(6, tr("accounts.group.virtual"), tr("account.type_sub.virtual")),
+            Triple(7, tr("accounts.group.borrow"), tr("account.type_sub.borrow")),
+        )
+    }
+    val customGroups = remember(groups) {
+        groups.filter { it.id >= 100L && it.isDeleted == 0 }.sortedBy { it.sortOrder }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = pageBackground,
+        topBar = {
+            StarroadTopAppBar(
+                title = tr("account.create.select_type_title"),
+                glass = blurActive,
+                pageBackground = pageBackground,
+                backdrop = pageBackdrop,
+                isContentScrolled = scrollController.isScrolled,
+                scrollBehavior = scrollController.scrollBehavior,
+                navigationIcon = {
+                    TopBarIconButton(onClick = onBack, icon = iconBack, contentDescription = tr("common.back"))
+                },
+                actions = {
+                    TopBarIconButton(
+                        onClick = {
+                            newGroupNameState.setTextAndPlaceCursorAtEnd("")
+                            showNewGroupDialog = true
+                        },
+                        icon = iconAdd,
+                        contentDescription = tr("account.edit.custom_type_title"),
+                    )
+                },
+            )
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (blurActive) Modifier.layerBackdrop(pageBackdrop) else Modifier),
+        ) {
+            CenteredContentBox {
+                LazyColumn(
+                    state = scrollController.listState,
+                    overscrollEffect = null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .scrollEndHaptic()
+                        .overScrollVertical(onOffsetChanged = rememberOverscrollOffsetHandler(scrollController.scrollBehavior))
+                        .nestedScroll(scrollController.scrollBehavior.nestedScrollConnection),
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = innerPadding.calculateTopPadding() + 8.dp,
+                        bottom = pageBottomPadding(innerPadding, 24.dp),
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item(key = "account_type_builtin") {
+                        CardSection(title = tr("account.create.builtin_types")) {
+                            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                                builtInTypes.forEach { (typeId, name, sub) ->
+                                    val spec = remember(typeId) { AccountIconRegistry.defaultForType(typeId) }
+                                    BasicComponent(
+                                        title = name,
+                                        summary = sub,
+                                        startAction = {
+                                            AccountIconSpecBadge(spec = spec, sizeDp = 34, cornerDp = 10)
+                                        },
+                                        endActions = {
+                                            Icon(
+                                                imageVector = iconChevronForward,
+                                                contentDescription = null,
+                                                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                            )
+                                        },
+                                        onClick = { onSelectType(typeId) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (customGroups.isNotEmpty()) {
+                        item(key = "account_type_custom") {
+                            CardSection(title = tr("account.create.custom_types")) {
+                                Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                                    customGroups.forEach { group ->
+                                        val spec = remember { AccountIconRegistry.defaultForType(100) }
+                                        BasicComponent(
+                                            title = group.name,
+                                            startAction = {
+                                                AccountIconSpecBadge(spec = spec, sizeDp = 34, cornerDp = 10)
+                                            },
+                                            endActions = {
+                                                Icon(
+                                                    imageVector = iconChevronForward,
+                                                    contentDescription = null,
+                                                    tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                                )
+                                            },
+                                            onClick = { onSelectType(group.id.toInt()) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    AppDialog(
+        show = showNewGroupDialog,
+        title = tr("account.edit.custom_type_title"),
+        onDismissRequest = { showNewGroupDialog = false },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SheetTextField(
+                state = newGroupNameState,
+                label = tr("account.edit.type_name"),
+                useLabelAsPlaceholder = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            DialogActionRow(
+                onDismiss = { showNewGroupDialog = false },
+                onConfirm = {
+                    val clean = newGroupNameState.text.toString().trim()
+                    if (clean.isNotEmpty()) {
+                        scope.launch {
+                            val newId = masterRepo.createCustomAccountGroup(clean)
+                            showNewGroupDialog = false
+                            onShowNotice(tr("common.saved"))
+                            onSelectType(newId.toInt())
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+private data class AccountPresetEntry(
+    val displayName: String,
+    val prefillName: String,
+    val iconName: String,
+    val iconRes: Int,
+)
+
+/**
+ * Xiaoxing Step 2 (`AccountBankSelectActivity`): searchable list of banks or internet platforms
+ * for debit (1), credit (2), and network (3) account creation.
+ */
+@Composable
+internal fun AccountBankSelectPage(
+    accountType: Int,
+    onSelectPreset: (prefillName: String, iconName: String, iconRes: Int) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pageBackground = MiuixTheme.colorScheme.surface
+    val blurActive = LocalBlurActive.current
+    val pageBackdrop = rememberLayerBackdrop(backgroundColor = pageBackground)
+    val scrollController = rememberLazyScrollController()
+    val searchState = rememberTextFieldState()
+
+    val typeLabel = remember(accountType, com.kelsuita.starroad.data.Languages.current) {
+        when (accountType) {
+            1 -> tr("accounts.group.debit")
+            2 -> tr("accounts.group.credit")
+            3 -> tr("accounts.group.network")
+            else -> tr("accounts.group.custom")
+        }
+    }
+    val customLabel = tr("account.create.custom_preset")
+
+    val presets = remember(accountType, typeLabel, customLabel) {
+        when (accountType) {
+            1 -> buildList {
+                AccountIconRegistry.bankPresets.forEach { (bank, code) ->
+                    val fullName = "$bank$typeLabel"
+                    add(AccountPresetEntry(fullName, fullName, bank, code))
+                }
+                add(AccountPresetEntry(customLabel, "", AccountIconRegistry.defaultForType(1).name, 28))
+            }
+            2 -> buildList {
+                val creditSuffix = tr("accounts.group.credit")
+                AccountIconRegistry.creditTopPresets.forEach { (label, code) ->
+                    val spec = AccountIconRegistry.resolveSpec(label, code, 2)
+                    add(AccountPresetEntry(label, label, spec.name, code))
+                }
+                AccountIconRegistry.bankPresets.forEach { (bank, code) ->
+                    val fullName = "$bank$creditSuffix"
+                    add(AccountPresetEntry(fullName, fullName, bank, code))
+                }
+                add(AccountPresetEntry(customLabel, "", AccountIconRegistry.defaultForType(2).name, 28))
+            }
+            3 -> buildList {
+                AccountIconRegistry.internetPresets.forEach { (label, code) ->
+                    val spec = AccountIconRegistry.resolveSpec(label, code, 3)
+                    add(AccountPresetEntry(label, label, spec.name, code))
+                }
+                add(AccountPresetEntry(customLabel, "", AccountIconRegistry.defaultForType(3).name, 1003))
+            }
+            else -> listOf(
+                AccountPresetEntry(customLabel, "", AccountIconRegistry.defaultForType(accountType).name, 0),
+            )
+        }
+    }
+
+    val query = searchState.text.toString().trim()
+    val filtered = remember(presets, query) {
+        if (query.isEmpty()) presets
+        else presets.filter { it.displayName.contains(query, ignoreCase = true) || it.iconName.contains(query, ignoreCase = true) }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = pageBackground,
+        topBar = {
+            StarroadTopAppBar(
+                title = tr("account.create.select_preset_title", typeLabel),
+                glass = blurActive,
+                pageBackground = pageBackground,
+                backdrop = pageBackdrop,
+                isContentScrolled = scrollController.isScrolled,
+                scrollBehavior = scrollController.scrollBehavior,
+                navigationIcon = {
+                    TopBarIconButton(onClick = onBack, icon = iconBack, contentDescription = tr("common.back"))
+                },
+            )
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (blurActive) Modifier.layerBackdrop(pageBackdrop) else Modifier),
+        ) {
+            CenteredContentBox {
+                LazyColumn(
+                    state = scrollController.listState,
+                    overscrollEffect = null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .scrollEndHaptic()
+                        .overScrollVertical(onOffsetChanged = rememberOverscrollOffsetHandler(scrollController.scrollBehavior))
+                        .nestedScroll(scrollController.scrollBehavior.nestedScrollConnection),
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = innerPadding.calculateTopPadding() + 8.dp,
+                        bottom = pageBottomPadding(innerPadding, 24.dp),
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item(key = "preset_search") {
+                        TextField(
+                            state = searchState,
+                            label = tr("account.create.search_bank_hint"),
+                            useLabelAsPlaceholder = true,
+                            lineLimits = TextFieldLineLimits.SingleLine,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    if (filtered.isEmpty()) {
+                        item(key = "preset_empty") {
+                            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius) {
+                                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = tr("picker.empty"),
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        item(key = "preset_list_card") {
+                            Card(Modifier.fillMaxWidth(), cornerRadius = AppCardRadius, insideMargin = PaddingValues(0.dp)) {
+                                filtered.forEach { preset ->
+                                    val spec = remember(preset.iconName, preset.iconRes, accountType) {
+                                        AccountIconRegistry.resolveSpec(preset.iconName, preset.iconRes, accountType)
+                                    }
+                                    BasicComponent(
+                                        title = preset.displayName,
+                                        startAction = {
+                                            AccountIconSpecBadge(spec = spec, sizeDp = 34, cornerDp = 10)
+                                        },
+                                        endActions = {
+                                            Icon(
+                                                imageVector = iconChevronForward,
+                                                contentDescription = null,
+                                                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                            )
+                                        },
+                                        onClick = {
+                                            onSelectPreset(preset.prefillName, preset.iconName, preset.iconRes)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Miuix bottom sheet matching Xiaoxing `AccountIconActivity`:
+ * 3 grouped tabs (通用 / 互联网 / 银行) in a 5-column icon grid + gallery custom image picker.
+ */
+@Composable
+internal fun AccountIconPickerSheet(
+    show: Boolean,
+    selectedIconName: String?,
+    selectedIconRes: Int,
+    accountType: Int,
+    onSelectPreset: (iconName: String, iconRes: Int) -> Unit,
+    onSelectCustomFile: (fileName: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val groups = AccountIconGroup.entries
+    var groupIndex by remember { mutableIntStateOf(0) }
+    val activeGroup = groups.getOrElse(groupIndex) { AccountIconGroup.GENERAL }
+    val groupSpecs = remember(activeGroup) { AccountIconRegistry.byGroup[activeGroup].orEmpty() }
+    val currentResolved = remember(selectedIconName, selectedIconRes, accountType) {
+        if (AccountIconRegistry.isCustomImagePath(selectedIconName)) null
+        else AccountIconRegistry.resolveSpec(selectedIconName, selectedIconRes, accountType)
+    }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val saved = saveCustomAccountIcon(context, uri)
+                if (saved != null) {
+                    onSelectCustomFile(saved)
+                    onDismiss()
+                }
+            }
+        }
+    }
+
+    AppBottomSheet(
+        show = show,
+        title = tr("account.edit.icon_picker_title"),
+        onDismissRequest = onDismiss,
+    ) { sheetPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .sheetMaxHeight(0.76f)
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = sheetPadding.calculateTopPadding() + 8.dp,
+                    bottom = sheetPadding.calculateBottomPadding() + 20.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SegmentedTypeRow(
+                tabs = groups.map { tr(it.labelKey) },
+                selectedIndex = groupIndex,
+                onSelect = { groupIndex = it },
+                insideCard = false,
+            )
+
+            SheetCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                BasicComponent(
+                    title = tr("account.edit.icon_pick_gallery"),
+                    summary = tr("account.edit.icon_pick_gallery_sub"),
+                    startAction = {
+                        ColoredSymbolBadge(
+                            icon = iconImage,
+                            color = MiuixTheme.colorScheme.tertiaryContainer,
+                            tint = MiuixTheme.colorScheme.onTertiaryContainer,
+                            sizeDp = 32,
+                            iconSizeDp = 18,
+                            cornerDp = 9,
+                        )
+                    },
+                    onClick = { imagePicker.launch("image/*") },
+                )
+            }
+
+            val rows = remember(groupSpecs) { groupSpecs.chunked(5) }
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(rows, key = { it.first().resName }) { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        rowItems.forEach { spec ->
+                            val isSelected = currentResolved?.resName == spec.resName
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier
+                                                .squircleSurface(MiuixTheme.colorScheme.tertiaryContainer, 12.dp)
+                                                .squircleBorder(1.2.dp, MiuixTheme.colorScheme.primary, 12.dp)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .squircleClip(12.dp)
+                                    .clickable {
+                                        onSelectPreset(spec.name, spec.iconResCode ?: 0)
+                                        onDismiss()
+                                    }
+                                    .padding(vertical = 8.dp, horizontal = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                AccountIconSpecBadge(spec = spec, sizeDp = 38, cornerDp = 11)
+                                Text(
+                                    text = spec.name,
+                                    style = MiuixTheme.textStyles.footnote2.copy(
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    ),
+                                    color = if (isSelected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        repeat(5 - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+                item(key = "icon_grid_spacer") {
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+        }
+    }
+}
+
+private suspend fun saveCustomAccountIcon(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+    runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        val maxEdge = maxOf(bounds.outWidth, bounds.outHeight)
+        var sample = 1
+        while (maxEdge > 0 && maxEdge / sample > 512) sample *= 2
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val raw = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
+            ?: return@runCatching null
+        val size = 144
+        val minEdge = minOf(raw.width, raw.height).coerceAtLeast(1)
+        val xOff = (raw.width - minEdge) / 2
+        val yOff = (raw.height - minEdge) / 2
+        val square = Bitmap.createBitmap(raw, xOff, yOff, minEdge, minEdge)
+        val scaled = Bitmap.createScaledBitmap(square, size, size, true)
+        if (square !== raw) square.recycle()
+        raw.recycle()
+        val dir = File(context.filesDir, "account_icons").apply { mkdirs() }
+        val fileName = "acc_${System.currentTimeMillis()}.png"
+        val out = File(dir, fileName)
+        FileOutputStream(out).use { fos ->
+            scaled.compress(Bitmap.CompressFormat.PNG, 95, fos)
+        }
+        scaled.recycle()
+        fileName
+    }.getOrNull()
+}
