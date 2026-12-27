@@ -1,8 +1,10 @@
 package com.kelsuita.starroad.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -49,10 +51,16 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.glass.glassPress
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
@@ -258,29 +266,82 @@ internal fun ChartPeriodControlCard(
                 Spacer(Modifier.width(40.dp))
             }
 
-            Row(
-                modifier = Modifier
-                    .squircleSurface(MiuixTheme.colorScheme.surfaceContainerHigh, 16.dp)
-                    .squircleClip(16.dp)
-                    .clickable(onClick = onOpenPicker)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = periodLabel,
-                    style = MiuixTheme.textStyles.body1.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = MiuixTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                MiuixExpandArrow(
-                    expanded = expanded,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                )
+            val blurActive = LocalBlurActive.current
+            if (blurActive) {
+                val cardBg = MiuixTheme.colorScheme.surfaceContainer
+                val pillBackdrop = rememberLayerBackdrop(backgroundColor = cardBg)
+                val capsuleShape = remember { GlassShape(16.dp) }
+                val capsuleInteraction = remember { MutableInteractionSource() }
+                val pillMaterial = GlassTopAppBarDefaults.buttonMaterial()
+                val pillStroke = GlassTopAppBarDefaults.buttonStroke()
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .layerBackdrop(pillBackdrop)
+                            .background(cardBg),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .glassPress(capsuleInteraction, enabled = true)
+                            .glassPanel(
+                                backdrop = pillBackdrop,
+                                shape = capsuleShape,
+                                material = pillMaterial,
+                                stroke = pillStroke,
+                                shadow = null,
+                                fallback = Modifier.squircleSurface(MiuixTheme.colorScheme.surfaceContainerHigh, 16.dp),
+                            )
+                            .clickable(
+                                interactionSource = capsuleInteraction,
+                                indication = null,
+                                onClick = onOpenPicker,
+                            )
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = periodLabel,
+                            style = MiuixTheme.textStyles.body1.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = MiuixTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        MiuixExpandArrow(
+                            expanded = expanded,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .squircleSurface(MiuixTheme.colorScheme.surfaceContainerHigh, 16.dp)
+                        .squircleClip(16.dp)
+                        .clickable(onClick = onOpenPicker)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = periodLabel,
+                        style = MiuixTheme.textStyles.body1.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = MiuixTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    MiuixExpandArrow(
+                        expanded = expanded,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                    )
+                }
             }
 
             if (arrowsEnabled) {
