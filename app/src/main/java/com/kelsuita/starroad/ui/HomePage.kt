@@ -199,6 +199,8 @@ internal fun HomePage(
     val currentBookId = currentBook?.id ?: 0L
     val currentBookName = currentBook?.name ?: tr("common.default_book")
     val etaBookPickerEnabled = homeConfig.etaBookPicker
+    val etaLargeTitleEnabled = etaBookPickerEnabled && homeConfig.etaLargeTitle
+    val etaPillMaxTextWidth = if (etaLargeTitleEnabled) 128.dp else 180.dp
     LaunchedEffect(etaBookPickerEnabled) {
         if (!etaBookPickerEnabled) {
             showBookPopup = false
@@ -395,9 +397,13 @@ internal fun HomePage(
             },
             topBar = {
                 StarroadTopAppBar(
-                    title = if (etaBookPickerEnabled) "" else currentBookName,
-                    expandable = !etaBookPickerEnabled,
-                    forceCompact = etaBookPickerEnabled,
+                    title = when {
+                        !etaBookPickerEnabled -> currentBookName
+                        etaLargeTitleEnabled -> tr("nav.home")
+                        else -> ""
+                    },
+                    expandable = !etaBookPickerEnabled || etaLargeTitleEnabled,
+                    forceCompact = etaBookPickerEnabled && !etaLargeTitleEnabled,
                     glass = blurActive,
                     pageBackground = pageBackground,
                     backdrop = if (etaBookPickerEnabled) {
@@ -410,7 +416,7 @@ internal fun HomePage(
                     navigationIcon = {
                         if (etaBookPickerEnabled) {
                             if (blurActive) {
-                                val pillWidth = rememberHomeBookPillWidth(currentBookName)
+                                val pillWidth = rememberHomeBookPillWidth(currentBookName, maxTextWidth = etaPillMaxTextWidth)
                                 GlassIconButton(
                                     onClick = triggerBookPicker,
                                     modifier = Modifier
@@ -426,6 +432,7 @@ internal fun HomePage(
                                     content = {
                                         HomeBookPillContent(
                                             name = currentBookName,
+                                            maxTextWidth = etaPillMaxTextWidth,
                                             modifier = Modifier.glassPopupAnchorContent(bookPopupAnchor),
                                         )
                                     },
@@ -442,7 +449,7 @@ internal fun HomePage(
                                         )
                                         .semantics { contentDescription = tr("picker.book.title") },
                                 ) {
-                                    HomeBookPill(name = currentBookName)
+                                    HomeBookPill(name = currentBookName, maxTextWidth = etaPillMaxTextWidth)
                                 }
                                 HomeBookDropdownPopup(
                                     show = showBookPopup,
@@ -906,7 +913,7 @@ internal fun HomePage(
             anchor = bookPopupAnchor,
             backdrop = pageBackdrop,
             anchorContent = {
-                HomeBookPillContent(name = currentBookName)
+                HomeBookPillContent(name = currentBookName, maxTextWidth = etaPillMaxTextWidth)
             },
             onDismiss = { showBookPopup = false },
             onSelect = confirmBookPick,

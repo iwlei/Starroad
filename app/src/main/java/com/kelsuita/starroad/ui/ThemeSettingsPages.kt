@@ -665,6 +665,13 @@ internal fun CustomHomeSettingsPage(
                                 checked = home.etaBookPicker,
                                 onCheckedChange = { updateHome { copy(etaBookPicker = it) } },
                             )
+                            MiuixExpandableContent(expanded = home.etaBookPicker) {
+                                SwitchPreference(
+                                    title = tr("custom_home.eta_large_title"),
+                                    checked = home.etaLargeTitle,
+                                    onCheckedChange = { updateHome { copy(etaLargeTitle = it) } },
+                                )
+                            }
                             AppDropdownPreference(
                                 title = tr("custom_home.recent_count"),
                                 items = countLabels,
