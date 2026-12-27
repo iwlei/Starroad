@@ -210,6 +210,7 @@ internal fun AccountsPage(
                             icon = iconSearch,
                             contentDescription = tr("accounts.menu.search"),
                         )
+                        Spacer(Modifier.width(8.dp))
                         val isTopBarGlass = LocalTopBarGlass.current
                         if (isTopBarGlass) {
                             // Official Miuix example (MainPageTopBarActions): GlassIconButton + glassPopupAnchor;
@@ -240,7 +241,7 @@ internal fun AccountsPage(
                                     imageVector = iconMore,
                                     contentDescription = tr("common.more"),
                                     tint = MiuixTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(28.dp),
+                                    modifier = Modifier.size(24.dp),
                                 )
                             }
                         }
