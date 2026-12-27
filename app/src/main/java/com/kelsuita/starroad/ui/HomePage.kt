@@ -415,11 +415,6 @@ internal fun HomePage(
                             icon = iconSearch,
                             contentDescription = tr("common.search"),
                         )
-                        TopBarIconButton(
-                            onClick = onOpenBackup,
-                            icon = iconBackupData,
-                            contentDescription = tr("more.backup"),
-                        )
                     },
                 )
             },
