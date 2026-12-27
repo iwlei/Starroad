@@ -53,6 +53,7 @@ app/src/main/java/com/kelsuita/starroad/
     ├── Dialogs.kt                # AppDialog、DialogActionRow、DialogTextButton、AppConfirmDialog 等（会话内锁定宿主）
     ├── GlassComponents.kt        # AppBottomSheet（内置 imePadding & 宿主锁定）、SegmentedTypeRow、ScrollableDimensionTabRow、sheetMaxHeight、SheetTextAction
     ├── PreferenceFlash.kt        # LazyScrollController / SettingsScrollController（derivedStateOf isScrolled）与搜索闪烁定位
+    ├── StarroadTheme.kt          # StarroadThemeHost 共享主题宿主（全量继承主题模式/莫奈/纯黑/界面缩放/自定义字体与字重/收支色，供 MainActivity、AutoConfirmActivity 与 AutoOverlayHost 复用）
     ├── StarroadTopAppBar.kt      # GlassTopAppBar / TopAppBar / SmallTopAppBar 统一封装
     ├── HomePage.kt / HomeBookPicker.kt  # 首页与 Eta 风格账本胶囊/玻璃弹层（超 8 本回落搜索弹窗）、无预算空态卡
     ├── AccountsPage.kt / AssetReportPage.kt  # 账户页（顶栏对齐小星：添加/资产报表/更多）与独立资产报表页（双饼图+净资产趋势+历期表）
@@ -102,7 +103,7 @@ app/src/main/java/com/kelsuita/starroad/
    - 顶栏存在多个操作按钮时，对照 Miuix 0.9.5 官方 Demo `MainPageTopBarActions`：相邻操作之间加 `Spacer(Modifier.width(8.dp))`；玻璃态图标 28dp，非玻璃态图标 24dp（如账户页搜索与「更多」）。
 
 7. **返回键与预测性返回**
-   - 页面内返回拦截一律使用 `AppBackHandler(enabled) { ... }`（底层 `NavigationBackHandler`），**禁止**混用旧版 `androidx.activity.compose.BackHandler`。
+   - 页面内返回拦截一律使用 `AppBackHandler(enabled) { ... }`（底层 `NavigationBackHandler`），**禁止**混用旧版 `androidx.activity.compose.BackHandler`（仅 `RootBackCoordinator.kt` 保留一处兼容低版本/关闭预测性返回时的回退分支作为明确例外）。
    - `StarroadBackPreview` 仅在应用内存在可返回目标时注册，不得在根首页拦截系统返回桌面动画。
 
 8. **列表、表单状态与主题设置约定**
@@ -122,14 +123,17 @@ app/src/main/java/com/kelsuita/starroad/
      - 收支模式无热力底色并同时展示绿色收入与红色支出（最多 2 行）；支出/收入/结余模式按当月均值 5 档透明度（`0.10..0.50`）显示热力背景及单行红/绿金额，结余正数带 `+` 且为绿、负数为红。
    - **账户页与资产报表（对齐小星）**：
      - 账户页顶栏右侧按钮顺序为 `添加账户 (iconAdd)` + `8.dp` + `资产报表 (iconChart)` + `8.dp` + `更多`（收纳搜索账户、隐藏账户、账户排序、展开/收起所有）。
-     - 资产报表为独立二级页（`StarroadRoute.AssetReport` / `AssetReportPage.kt` + `AssetReportEngine.kt`）：包含资产构成饼图、负债构成饼图（中心切换占比/金额）、净资产趋势折线图（可点击查点）、历期净资产变化明细表与右上角报表设置弹窗（显示开关与 5–10 切片数）；每张卡片的 `SegmentedTypeRow`（账户/类型、月统计/年统计）位于卡片上方（标题下方、图表上方），历期表头（截止日期 / 本期变化 / 净资产）合入历期卡片内部。
+     - 资产报表为独立二级页（`StarroadRoute.AssetReport` / `AssetReportPage.kt` + `AssetReportEngine.kt`）：包含资产构成饼图、负债构成饼图（中心切换占比/金额）、净资产趋势折线图（可点击查点）、历期净资产变化明细表（默认展示最近 12 期并按需展开更多）与右上角报表设置弹窗（显示开关与 5–10 切片数）；每张卡片的 `SegmentedTypeRow`（账户/类型、月统计/年统计）位于卡片上方（标题下方、图表上方），历期表头（截止日期 / 本期变化 / 净资产）合入历期卡片内部。
+     - **资产报表统计口径**：资产/负债饼图按净资产账户实际正负分流（正余额进资产、负余额取绝对值进负债，确保总额等于分项之和）；外币历史变动与当前净资产统一采用「当前汇率重述」；开启「待报销计入净资产」时，历史趋势按待报销支出入账日与关联报销回款日建模变动（支持批量合并报销不重复扣减）。
    - **报表页与图表排行（Miuix 化与小星对齐）**：
      - 底栏标签与页面标题统一为「报表」；`ChartPage.kt` 使用标准可折叠 `StarroadTopAppBar(title = "报表", expandable = true)` + 双 `LayerBackdrop` + `MiuixScrollBehavior` + `overScrollVertical` 滚动联动，右侧操作为规范 `TopBarIconButton`（隐藏金额 + `8.dp` + 报表设置）。
      - 多账本时顶栏左侧放置 Eta 风格玻璃账本范围胶囊（模糊开启走 `ChartScopePopup` / `GlassTransformPopup`，关闭走 `ChartScopeDropdownPopup` / `OverlayListPopup`），不再在列表中重复放置账本卡片，支持全部账本 / 单账本 / 多账本组合。
      - 列表首项为紧凑 Miuix 周期控制卡 `ChartPeriodControlCard`（左箭头 / 周期胶囊 / 右箭头，支持横滑切期并用 `rememberUpdatedState` 防闭包过期），点击弹出对齐小星的 `ChartPeriodPickerSheet`（按月 3×4 + 本月、按年 5×3 + 今年、自定义含全部/今日/本周/近7~365天及起止日期滚轮）；按月/按年切换必须按 `DatePeriods.clampMonthStart(monthStart)` 构造锚点，自定义区间需按实际区间重算 `ChartSummary`。
      - 报表主页各卡片（支出/收入/对比/小结）外层统一使用 `CardSection(SmallTitle)` 分区，内部摘要行使用 `squircleSurface(surfaceContainerHigh, 14.dp)` 柔和横幅与 `tnum` 等宽数字，底部弹窗均用 `SheetCard` 包裹；`ChartPage` 与 `ChartRankPage` 统一使用 `ScrollableDimensionTabRow`（旧 `ChartDimensionTabBar` 已移除）。
    - **声明式设置架构、星愿风格图标与首页预算卡约定**：
-     - 「深色模式纯黑背景」开关保留在 `monetEnabled` 折叠区内（用户明确要求）。
+     - 「深色模式纯黑背景」开关保留在 `monetEnabled` 折叠区内（用户明确要求）；界面缩放默认值 `UI_SCALE_DEFAULT = 1.0f`（100%）。
+     - 自定义首页在开启「Eta 风格账本选择」时下方折叠展开「大标题显示」开关（默认关闭），开启后首页在保留 Eta 账本胶囊的同时展开大标题「首页」。
+     - 设置搜索空查询时展示 `buildSettingsQuickJumpEntries` 常用设置快捷入口；紧凑模式下搜索深层设置会按 `settingsRouteChain` 补齐父级返回栈（外部路由直接入栈）。
      - 「自定义字体」入口位于「外观与交互 → 主题」卡片内（模糊效果与收支配色之间），完整对齐星愿（跟随系统 / 梦源宋体 Full VF 前台服务下载 / 本地导入 / `fvar` 字重滑块），**不提供作用范围选项**（始终全局生效），预览文案硬编码为中文 `睡起觉微寒 梅花鬓上残`、英文 `The Quick Brown Fox Jumps`、数字 `0123456789 !@#$%&`。
      - 设置架构由 `SettingsDirectory.kt` 的 `SETTINGS_DIRECTORY_ROOTS` 作为**唯一数据源**驱动：`SETTINGS_SECONDARY_ROOTS`、父子归属、单双栏 `settingsRouteChain`、标题与 `buildSettingsSearchIndex` 全部自动派生，禁止再手写平行映射或搜索表；`MorePage.kt` 已移除，底栏第 4 项、入栈 `SettingsRoot` 与平板左栏统一复用 `SettingsHomeScreen` + `settingsDirectoryItems`。
      - 设置根页 5 卡排布为：① `账本与基础资料`（含账本管理、预算管理、5 类分类、标签/角色/商家、唯一币种与汇率入口）；② `记账`（直接铺偏好 section，并收入周期/报销/应收应付/模板工具卡与功能开关，不再套「偏好设置」中间层）/ `报表与统计` / `外观与交互`（主题 / 显示与格式 / 导航与首页 / 交互）/ `通知`；③ `扩展与自动化`（唯一自动记账入口）/ `安全与隐私`；④ `数据管理`（备份、导入与回收站）；⑤ `通用与关于`（语言 + 作者卡/贡献者/鸣谢）+ `开发者选项`。全设置树最多两级，仅「备注设置 → 常用备注」为第三级列表管理。
