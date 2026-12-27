@@ -6,6 +6,11 @@ import java.time.LocalDate
 import java.time.Year
 import java.time.YearMonth
 import java.time.ZoneId
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 data class DetailFilterCriteria(
     val keyword: String = "",
@@ -16,6 +21,8 @@ data class DetailFilterCriteria(
     val smallTypeIds: Set<Long> = emptySet(),
     val tagIds: Set<Long> = emptySet(),
     val shopIds: Set<Long> = emptySet(),
+    val memberIds: Set<Long> = emptySet(),
+    val defaultMemberId: Long = 0L,
     val currencyIds: Set<Int> = emptySet(),
     val minAmountCents: Long? = null,
     val maxAmountCents: Long? = null,
@@ -37,6 +44,7 @@ data class DetailFilterCriteria(
             if (smallTypeIds.isNotEmpty()) c++
             if (tagIds.isNotEmpty()) c++
             if (shopIds.isNotEmpty()) c++
+            if (memberIds.isNotEmpty()) c++
             if (currencyIds.isNotEmpty()) c++
             if (minAmountCents != null || maxAmountCents != null) c++
             if (onlyWithImage) c++
@@ -103,6 +111,11 @@ object DetailFilterEngine {
                 if (!matchNoTag && ids.none { it in criteria.tagIds }) return@filter false
             }
             if (criteria.shopIds.isNotEmpty() && d.shopId !in criteria.shopIds) return@filter false
+            if (criteria.memberIds.isNotEmpty()) {
+                val ids = extractDetailMemberIds(d.memberAmount)
+                val matchDefault = ids.isEmpty() && criteria.defaultMemberId > 0L && criteria.defaultMemberId in criteria.memberIds
+                if (!matchDefault && ids.none { it in criteria.memberIds }) return@filter false
+            }
             if (criteria.currencyIds.isNotEmpty() && d.currencyId !in criteria.currencyIds) return@filter false
             if (criteria.minAmountCents != null && d.amountCents < criteria.minAmountCents) return@filter false
             if (criteria.maxAmountCents != null && d.amountCents > criteria.maxAmountCents) return@filter false
@@ -113,6 +126,26 @@ object DetailFilterEngine {
             }
             true
         }.sortedWith(compareByDescending<DetailEntity> { it.timeMs }.thenByDescending { it.id })
+    }
+
+    fun extractDetailMemberIds(raw: String?): Set<Long> {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return emptySet()
+        if (text.startsWith("{") || text.startsWith("[")) {
+            val parsed = runCatching {
+                val arr = when (val root = Json.parseToJsonElement(text)) {
+                    is JsonArray -> root
+                    is JsonObject -> root["data"] as? JsonArray
+                    else -> null
+                } ?: return@runCatching emptySet()
+                arr.mapNotNull { el ->
+                    val obj = el as? JsonObject ?: return@mapNotNull null
+                    (obj["memberId"] as? JsonPrimitive)?.longOrNull?.takeIf { it > 0L }
+                }.toSet()
+            }.getOrDefault(emptySet())
+            if (parsed.isNotEmpty()) return parsed
+        }
+        return text.substringBefore(":").trim().toLongOrNull()?.takeIf { it > 0L }?.let(::setOf) ?: emptySet()
     }
 
     fun summarize(details: List<DetailEntity>): HomePeriodTotals {

@@ -17,13 +17,18 @@ import com.kelsuita.starroad.data.db.StarroadDatabase
 import com.kelsuita.starroad.data.db.TagEntity
 import com.kelsuita.starroad.data.db.TagGroupEntity
 import com.kelsuita.starroad.data.tr
+import com.kelsuita.starroad.domain.DetailFilterEngine
 import com.kelsuita.starroad.domain.Money
+import com.kelsuita.starroad.domain.TagCodec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
@@ -272,11 +277,12 @@ class MasterDataRepository(private val database: StarroadDatabase) {
                 database.categoryDao().insertBigAll(tplBigs + keptBigs)
                 database.categoryDao().insertSmallAll(tplSmalls + keptSmalls)
             }
-            // Seed default member for this book
+            // Seed default member for this book (aligned with Xiaoxing default avatar "m3")
             database.memberDao().insertMember(
                 MemberEntity(
                     bookId = bookId,
                     name = tr("common.default_member"),
+                    icon = "m3",
                     isDefault = 1,
                     sortOrder = 1L,
                 ),
@@ -345,6 +351,10 @@ class MasterDataRepository(private val database: StarroadDatabase) {
         database.appConfigDao().put(
             AppConfigEntity(MasterDataRules.bookCoverConfigKey(bookId), relativePath.orEmpty()),
         )
+    }
+
+    suspend fun clearBookDetails(bookId: Long, nowMs: Long = System.currentTimeMillis()) = withContext(Dispatchers.IO) {
+        database.detailDao().softDeleteAllByBook(bookId, nowMs)
     }
 
     // ---------------------------------------------------------------- Accounts
@@ -467,21 +477,54 @@ class MasterDataRepository(private val database: StarroadDatabase) {
         }
     }
 
-    suspend fun createCustomAccountGroup(name: String): Long = withContext(Dispatchers.IO) {
+    suspend fun createCustomAccountGroup(name: String, remark: String? = null): Long = withContext(Dispatchers.IO) {
         val clean = name.trim()
         require(clean.isNotEmpty()) { "Invalid group name" }
         database.withTransaction {
             val all = database.accountDao().getAllGroups()
-            val nextId = maxOf(100L, (all.maxOfOrNull { it.id } ?: 99L) + 1L)
+            // Match Xiaoxing AccountTypeCreateViewModel: custom account type IDs start at 101 (> 100).
+            val nextId = maxOf(101L, (all.maxOfOrNull { it.id } ?: 100L) + 1L)
             val nextOrder = (all.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
             database.accountDao().insertGroup(
                 AccountGroupEntity(
                     id = nextId,
                     name = clean,
+                    remark = remark?.trim()?.ifEmpty { null },
                     sortOrder = nextOrder,
                 ),
             )
             nextId
+        }
+    }
+
+    suspend fun updateCustomAccountGroup(id: Long, name: String, remark: String? = null) = withContext(Dispatchers.IO) {
+        val clean = name.trim()
+        if (id < 100L || clean.isEmpty()) return@withContext
+        database.withTransaction {
+            val existing = database.accountDao().getAllGroups().firstOrNull { it.id == id } ?: return@withTransaction
+            database.accountDao().updateGroup(
+                existing.copy(
+                    name = clean,
+                    remark = remark?.trim()?.ifEmpty { null },
+                ),
+            )
+        }
+    }
+
+    /**
+     * Deletes a custom account type (`id >= 100`) if no active account still references it.
+     * Returns `null` on success, or the comma-separated blocking account names when refused
+     * (matching Xiaoxing `AccountTypeSelectViewModel.deleteTag`).
+     */
+    suspend fun deleteCustomAccountGroup(id: Long): String? = withContext(Dispatchers.IO) {
+        if (id < 100L) return@withContext ""
+        database.withTransaction {
+            val activeUsing = database.accountDao().getActiveByType(id.toInt())
+            if (activeUsing.isNotEmpty()) {
+                return@withTransaction activeUsing.joinToString("、") { it.name }
+            }
+            database.accountDao().softDeleteGroup(id)
+            null
         }
     }
 
@@ -543,6 +586,180 @@ class MasterDataRepository(private val database: StarroadDatabase) {
         true
     }
 
+    suspend fun reorderBigCategories(orderedIds: List<Long>) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            orderedIds.forEachIndexed { idx, id ->
+                database.categoryDao().updateBigSortOrder(id, idx.toLong())
+            }
+        }
+    }
+
+    suspend fun moveSmallCategoryToBig(
+        smallId: Long,
+        targetBigId: Long,
+        nowMs: Long = System.currentTimeMillis(),
+    ) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            val small = database.categoryDao().getSmallById(smallId) ?: return@withTransaction
+            val targetBig = database.categoryDao().getBigById(targetBigId) ?: return@withTransaction
+            if (small.bigTypeId == targetBigId) return@withTransaction
+            database.categoryDao().updateSmall(small.copy(bigTypeId = targetBigId))
+            database.detailDao().updateBigCategoryForSmall(smallId, targetBigId, targetBig.name, nowMs)
+        }
+    }
+
+    suspend fun migrateSmallCategoryDetails(
+        fromSmallId: Long,
+        toSmallId: Long,
+        deleteSource: Boolean,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (fromSmallId == toSmallId) return@withContext false
+        database.withTransaction {
+            val from = database.categoryDao().getSmallById(fromSmallId) ?: return@withTransaction false
+            val to = database.categoryDao().getSmallById(toSmallId) ?: return@withTransaction false
+            val toBig = database.categoryDao().getBigById(to.bigTypeId)
+            database.detailDao().migrateSmallCategory(
+                fromSmallId = fromSmallId,
+                toBigId = to.bigTypeId,
+                toBigName = toBig?.name.orEmpty(),
+                toSmallId = to.id,
+                toSmallName = to.name,
+                nowMs = nowMs,
+            )
+            if (deleteSource && MasterDataRules.canDeleteOrRenameCategory(from.isSystem)) {
+                database.categoryDao().softDeleteSmall(fromSmallId)
+            }
+            true
+        }
+    }
+
+    suspend fun batchSoftDeleteSmallCategories(smallIds: Collection<Long>): Int = withContext(Dispatchers.IO) {
+        var count = 0
+        database.withTransaction {
+            for (id in smallIds) {
+                val old = database.categoryDao().getSmallById(id) ?: continue
+                if (!MasterDataRules.canDeleteOrRenameCategory(old.isSystem)) continue
+                database.categoryDao().softDeleteSmall(id)
+                count++
+            }
+        }
+        count
+    }
+
+    suspend fun copySmallCategoriesToBook(
+        smallIds: Collection<Long>,
+        targetBookId: Long,
+    ): Int = withContext(Dispatchers.IO) {
+        if (smallIds.isEmpty()) return@withContext 0
+        var copied = 0
+        database.withTransaction {
+            val targetBigs = database.categoryDao().getAllBig()
+                .filter { it.bookId == targetBookId && it.isDeleted == 0 }
+                .toMutableList()
+            val targetSmalls = database.categoryDao().getAllSmall()
+                .filter { it.bookId == targetBookId && it.isDeleted == 0 }
+                .toMutableList()
+            var nextBigOrder = database.categoryDao().maxBigSortOrder(targetBookId) + 1L
+            var nextSmallOrder = database.categoryDao().maxSmallSortOrder(targetBookId) + 1L
+            for (sid in smallIds) {
+                val srcSmall = database.categoryDao().getSmallById(sid) ?: continue
+                val srcBig = database.categoryDao().getBigById(srcSmall.bigTypeId)
+                var destBig = targetBigs.firstOrNull {
+                    it.detailType == srcSmall.detailType && it.name == srcBig?.name
+                }
+                if (destBig == null && srcBig != null) {
+                    val newBigId = database.categoryDao().insertBig(
+                        srcBig.copy(
+                            id = 0L,
+                            bookId = targetBookId,
+                            sortOrder = nextBigOrder++,
+                            isSystem = 0,
+                            isDeleted = 0,
+                        ),
+                    )
+                    destBig = srcBig.copy(id = newBigId, bookId = targetBookId)
+                    targetBigs += destBig
+                }
+                val destBigId = destBig?.id ?: continue
+                val existingSmall = targetSmalls.firstOrNull {
+                    it.detailType == srcSmall.detailType && it.name == srcSmall.name
+                }
+                if (existingSmall != null) {
+                    val updated = existingSmall.copy(
+                        bigTypeId = destBigId,
+                        icon = srcSmall.icon,
+                        tint = srcSmall.tint,
+                    )
+                    database.categoryDao().updateSmall(updated)
+                } else {
+                    val newSmallId = database.categoryDao().insertSmall(
+                        srcSmall.copy(
+                            id = 0L,
+                            bookId = targetBookId,
+                            bigTypeId = destBigId,
+                            sortOrder = nextSmallOrder++,
+                            useCount = 0L,
+                            isSystem = 0,
+                            isDeleted = 0,
+                        ),
+                    )
+                    targetSmalls += srcSmall.copy(id = newSmallId, bookId = targetBookId, bigTypeId = destBigId)
+                }
+                copied++
+            }
+        }
+        copied
+    }
+
+    /**
+     * Resets Expense (0) or Income (1) categories for [bookId] back to defaults and automatically
+     * re-links existing details whose subcategory name matches a newly created default subcategory
+     * (matching Xiaoxing `TypeManageViewModel.resetDefault`).
+     */
+    suspend fun resetDefaultCategoriesForType(
+        bookId: Long,
+        detailType: Int,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Int = withContext(Dispatchers.IO) {
+        if (detailType != 0 && detailType != 1) return@withContext 0
+        database.withTransaction {
+            val oldSmalls = database.categoryDao().getActiveSmallByBookAndType(bookId, detailType)
+            database.categoryDao().softDeleteSmallByBookAndType(bookId, detailType)
+            database.categoryDao().softDeleteBigByBookAndType(bookId, detailType)
+
+            val startBig = database.categoryDao().maxBigId() + 1L
+            val startSmall = database.categoryDao().maxSmallId() + 1L
+            val (defaultBigs, defaultSmalls) = DatabaseSeeder.defaultCategoriesForBook(
+                bookId = bookId,
+                startBigId = startBig,
+                startSmallId = startSmall,
+            )
+            val newBigs = defaultBigs.filter { it.detailType == detailType }
+            val newBigMap = newBigs.associateBy { it.id }
+            val newSmalls = defaultSmalls.filter { it.detailType == detailType }
+            database.categoryDao().insertBigAll(newBigs)
+            database.categoryDao().insertSmallAll(newSmalls)
+
+            val newSmallByName = newSmalls.associateBy { it.name }
+            var migrated = 0
+            for (old in oldSmalls) {
+                val match = newSmallByName[old.name] ?: continue
+                val newBig = newBigMap[match.bigTypeId]
+                database.detailDao().migrateSmallCategory(
+                    fromSmallId = old.id,
+                    toBigId = match.bigTypeId,
+                    toBigName = newBig?.name.orEmpty(),
+                    toSmallId = match.id,
+                    toSmallName = match.name,
+                    nowMs = nowMs,
+                )
+                migrated++
+            }
+            migrated
+        }
+    }
+
     suspend fun reorderSmallCategories(orderedIds: List<Long>) = withContext(Dispatchers.IO) {
         database.withTransaction {
             orderedIds.forEachIndexed { idx, id ->
@@ -582,6 +799,107 @@ class MasterDataRepository(private val database: StarroadDatabase) {
         database.tagDao().softDeleteTag(tagId)
     }
 
+    suspend fun softDeleteTagGroup(groupId: Long, fallbackGroupId: Long = 0L) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            database.tagDao().moveTagsFromGroup(groupId, fallbackGroupId)
+            database.tagDao().softDeleteGroup(groupId)
+        }
+    }
+
+    suspend fun reorderTagGroups(orderedIds: List<Long>) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            orderedIds.forEachIndexed { idx, id -> database.tagDao().updateGroupSortOrder(id, idx.toLong()) }
+        }
+    }
+
+    suspend fun batchMoveTagsToGroup(tagIds: Collection<Long>, targetGroupId: Long) = withContext(Dispatchers.IO) {
+        if (tagIds.isEmpty()) return@withContext
+        database.tagDao().updateTagGroup(tagIds.toList(), targetGroupId)
+    }
+
+    suspend fun batchSoftDeleteTags(tagIds: Collection<Long>) = withContext(Dispatchers.IO) {
+        if (tagIds.isEmpty()) return@withContext
+        database.withTransaction {
+            tagIds.forEach { database.tagDao().softDeleteTag(it) }
+        }
+    }
+
+    suspend fun copyTagsToBook(tagIds: Collection<Long>, targetBookId: Long): Int = withContext(Dispatchers.IO) {
+        if (tagIds.isEmpty()) return@withContext 0
+        var copied = 0
+        database.withTransaction {
+            val allGroups = database.tagDao().getAllGroups()
+            val targetGroups = allGroups.filter { it.bookId == targetBookId && it.isDeleted == 0 }.toMutableList()
+            val targetTags = database.tagDao().getActiveByBook(targetBookId).toMutableList()
+            var nextGroupOrder = database.tagDao().maxGroupSortOrder(targetBookId) + 1L
+            var nextTagOrder = database.tagDao().maxSortOrder(targetBookId) + 1L
+            for (tid in tagIds) {
+                val src = database.tagDao().getById(tid) ?: continue
+                val srcGroup = allGroups.firstOrNull { it.id == src.groupId }
+                val destGroupId = if (srcGroup != null) {
+                    val existingG = targetGroups.firstOrNull { it.name == srcGroup.name }
+                    if (existingG != null) {
+                        existingG.id
+                    } else {
+                        val gid = database.tagDao().insertGroup(
+                            TagGroupEntity(bookId = targetBookId, name = srcGroup.name, sortOrder = nextGroupOrder++),
+                        )
+                        targetGroups += TagGroupEntity(id = gid, bookId = targetBookId, name = srcGroup.name)
+                        gid
+                    }
+                } else {
+                    targetGroups.firstOrNull()?.id ?: 0L
+                }
+                val existingTag = targetTags.firstOrNull { it.name == src.name }
+                if (existingTag != null) {
+                    database.tagDao().updateTag(existingTag.copy(groupId = destGroupId, color = src.color))
+                } else {
+                    val nid = database.tagDao().insertTag(
+                        src.copy(id = 0L, bookId = targetBookId, groupId = destGroupId, sortOrder = nextTagOrder++, isDeleted = 0),
+                    )
+                    targetTags += src.copy(id = nid, bookId = targetBookId, groupId = destGroupId)
+                }
+                copied++
+            }
+        }
+        copied
+    }
+
+    suspend fun migrateTagDetails(
+        fromTagId: Long,
+        toTagId: Long,
+        deleteSource: Boolean,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Int = withContext(Dispatchers.IO) {
+        if (fromTagId == toTagId) return@withContext 0
+        database.withTransaction {
+            val fromTag = database.tagDao().getById(fromTagId) ?: return@withTransaction 0
+            val toTag = database.tagDao().getById(toTagId) ?: return@withTransaction 0
+            val allBookTags = database.tagDao().getActiveByBook(fromTag.bookId).associateBy { it.id }
+            val details = database.detailDao().getActiveByBook(fromTag.bookId)
+            var updatedCount = 0
+            for (d in details) {
+                val ids = TagCodec.detailTagIds(d)
+                if (fromTagId !in ids) continue
+                val nextIds = ids.map { if (it == fromTagId) toTagId else it }.distinct()
+                val nextName = nextIds.mapNotNull { id ->
+                    if (id == toTagId) toTag.name else allBookTags[id]?.name
+                }.joinToString("、").ifBlank { toTag.name }
+                database.detailDao().updateDetail(
+                    d.copy(
+                        tagId = nextIds.firstOrNull() ?: toTagId,
+                        tagIds = TagCodec.encodeTagIds(nextIds),
+                        tagName = nextName,
+                        lastUpdateTimeMs = nowMs,
+                    ),
+                )
+                updatedCount++
+            }
+            if (deleteSource) database.tagDao().softDeleteTag(fromTagId)
+            updatedCount
+        }
+    }
+
     suspend fun reorderTags(orderedIds: List<Long>) = withContext(Dispatchers.IO) {
         database.withTransaction {
             orderedIds.forEachIndexed { idx, id -> database.tagDao().updateSortOrder(id, idx.toLong()) }
@@ -609,6 +927,87 @@ class MasterDataRepository(private val database: StarroadDatabase) {
 
     suspend fun softDeleteShop(shopId: Long) = withContext(Dispatchers.IO) {
         database.shopDao().softDeleteShop(shopId)
+    }
+
+    suspend fun softDeleteShopGroup(groupId: Long, fallbackGroupId: Long = 0L) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            database.shopDao().moveShopsFromGroup(groupId, fallbackGroupId)
+            database.shopDao().softDeleteGroup(groupId)
+        }
+    }
+
+    suspend fun reorderShopGroups(orderedIds: List<Long>) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            orderedIds.forEachIndexed { idx, id -> database.shopDao().updateGroupSortOrder(id, idx.toLong()) }
+        }
+    }
+
+    suspend fun batchMoveShopsToGroup(shopIds: Collection<Long>, targetGroupId: Long) = withContext(Dispatchers.IO) {
+        if (shopIds.isEmpty()) return@withContext
+        database.shopDao().updateShopGroup(shopIds.toList(), targetGroupId)
+    }
+
+    suspend fun batchSoftDeleteShops(shopIds: Collection<Long>) = withContext(Dispatchers.IO) {
+        if (shopIds.isEmpty()) return@withContext
+        database.withTransaction {
+            shopIds.forEach { database.shopDao().softDeleteShop(it) }
+        }
+    }
+
+    suspend fun copyShopsToBook(shopIds: Collection<Long>, targetBookId: Long): Int = withContext(Dispatchers.IO) {
+        if (shopIds.isEmpty()) return@withContext 0
+        var copied = 0
+        database.withTransaction {
+            val allGroups = database.shopDao().getAllGroups()
+            val targetGroups = allGroups.filter { it.bookId == targetBookId && it.isDeleted == 0 }.toMutableList()
+            val targetShops = database.shopDao().getActiveByBook(targetBookId).toMutableList()
+            var nextGroupOrder = database.shopDao().maxGroupSortOrder(targetBookId) + 1L
+            var nextShopOrder = database.shopDao().maxSortOrder(targetBookId) + 1L
+            for (sid in shopIds) {
+                val src = database.shopDao().getById(sid) ?: continue
+                val srcGroup = allGroups.firstOrNull { it.id == src.groupId }
+                val destGroupId = if (srcGroup != null) {
+                    val existingG = targetGroups.firstOrNull { it.name == srcGroup.name }
+                    if (existingG != null) {
+                        existingG.id
+                    } else {
+                        val gid = database.shopDao().insertGroup(
+                            ShopGroupEntity(bookId = targetBookId, name = srcGroup.name, sortOrder = nextGroupOrder++),
+                        )
+                        targetGroups += ShopGroupEntity(id = gid, bookId = targetBookId, name = srcGroup.name)
+                        gid
+                    }
+                } else {
+                    targetGroups.firstOrNull()?.id ?: 0L
+                }
+                val existingShop = targetShops.firstOrNull { it.name == src.name }
+                if (existingShop != null) {
+                    database.shopDao().updateShop(existingShop.copy(groupId = destGroupId, icon = src.icon))
+                } else {
+                    val nid = database.shopDao().insertShop(
+                        src.copy(id = 0L, bookId = targetBookId, groupId = destGroupId, sortOrder = nextShopOrder++, isDeleted = 0),
+                    )
+                    targetShops += src.copy(id = nid, bookId = targetBookId, groupId = destGroupId)
+                }
+                copied++
+            }
+        }
+        copied
+    }
+
+    suspend fun migrateShopDetails(
+        fromShopId: Long,
+        toShopId: Long,
+        deleteSource: Boolean,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (fromShopId == toShopId) return@withContext false
+        database.withTransaction {
+            val toShop = database.shopDao().getById(toShopId) ?: return@withTransaction false
+            database.detailDao().migrateShop(fromShopId, toShopId, toShop.name, nowMs)
+            if (deleteSource) database.shopDao().softDeleteShop(fromShopId)
+            true
+        }
     }
 
     suspend fun reorderShops(orderedIds: List<Long>) = withContext(Dispatchers.IO) {
@@ -647,6 +1046,110 @@ class MasterDataRepository(private val database: StarroadDatabase) {
         if (!MasterDataRules.canDeleteMember(m)) return@withContext false
         database.memberDao().softDeleteMember(memberId)
         true
+    }
+
+    suspend fun batchSoftDeleteMembers(memberIds: Collection<Long>): Int = withContext(Dispatchers.IO) {
+        var deleted = 0
+        database.withTransaction {
+            for (id in memberIds) {
+                val m = database.memberDao().getById(id) ?: continue
+                if (!MasterDataRules.canDeleteMember(m)) continue
+                database.memberDao().softDeleteMember(id)
+                deleted++
+            }
+        }
+        deleted
+    }
+
+    suspend fun copyMembersToBook(memberIds: Collection<Long>, targetBookId: Long): Int = withContext(Dispatchers.IO) {
+        if (memberIds.isEmpty()) return@withContext 0
+        var copied = 0
+        database.withTransaction {
+            val targetMembers = database.memberDao().getActiveByBook(targetBookId).toMutableList()
+            var nextOrder = database.memberDao().maxSortOrder(targetBookId) + 1L
+            for (mid in memberIds) {
+                val src = database.memberDao().getById(mid) ?: continue
+                val existing = targetMembers.firstOrNull { it.name == src.name }
+                if (existing != null) {
+                    database.memberDao().updateMember(existing.copy(icon = src.icon))
+                } else {
+                    val nid = database.memberDao().insertMember(
+                        src.copy(id = 0L, bookId = targetBookId, isDefault = 0, sortOrder = nextOrder++, isDeleted = 0),
+                    )
+                    targetMembers += src.copy(id = nid, bookId = targetBookId, isDefault = 0)
+                }
+                copied++
+            }
+        }
+        copied
+    }
+
+    suspend fun migrateMemberDetails(
+        fromMemberId: Long,
+        toMemberId: Long,
+        deleteSource: Boolean,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Int = withContext(Dispatchers.IO) {
+        if (fromMemberId == toMemberId) return@withContext 0
+        database.withTransaction {
+            val fromMember = database.memberDao().getById(fromMemberId) ?: return@withTransaction 0
+            database.memberDao().getById(toMemberId) ?: return@withTransaction 0
+            val details = database.detailDao().getActiveByBook(fromMember.bookId)
+            val json = Json { ignoreUnknownKeys = true }
+            var migrated = 0
+            for (d in details) {
+                val ids = DetailFilterEngine.extractDetailMemberIds(d.memberAmount)
+                if (fromMemberId !in ids) continue
+                val raw = d.memberAmount?.trim().orEmpty()
+                val nextMemberAmount = if (raw.startsWith("{") || raw.startsWith("[")) {
+                    val merged = LinkedHashMap<Long, Double>()
+                    runCatching {
+                        val arr = when (val root = json.parseToJsonElement(raw)) {
+                            is JsonArray -> root
+                            is JsonObject -> root["data"] as? JsonArray
+                            else -> null
+                        }
+                        arr?.forEach { el ->
+                            val obj = el as? JsonObject ?: return@forEach
+                            val mid = (obj["memberId"] as? JsonPrimitive)?.longOrNull ?: return@forEach
+                            val amt = (obj["amount"] as? JsonPrimitive)?.doubleOrNull ?: 0.0
+                            val mapped = if (mid == fromMemberId) toMemberId else mid
+                            merged[mapped] = (merged[mapped] ?: 0.0) + amt
+                        }
+                    }
+                    if (merged.isNotEmpty()) {
+                        buildJsonObject {
+                            put(
+                                "data",
+                                buildJsonArray {
+                                    merged.forEach { (mid, amt) ->
+                                        add(
+                                            buildJsonObject {
+                                                put("memberId", mid)
+                                                put("amount", amt)
+                                            },
+                                        )
+                                    }
+                                },
+                            )
+                        }.toString()
+                    } else {
+                        raw
+                    }
+                } else {
+                    val suffix = raw.substringAfter(":", "")
+                    if (suffix.isNotEmpty()) "$toMemberId:$suffix" else toMemberId.toString()
+                }
+                database.detailDao().updateDetail(
+                    d.copy(memberAmount = nextMemberAmount, lastUpdateTimeMs = nowMs),
+                )
+                migrated++
+            }
+            if (deleteSource && MasterDataRules.canDeleteMember(fromMember)) {
+                database.memberDao().softDeleteMember(fromMemberId)
+            }
+            migrated
+        }
     }
 
     suspend fun reorderMembers(orderedIds: List<Long>) = withContext(Dispatchers.IO) {
@@ -706,6 +1209,14 @@ class MasterDataRepository(private val database: StarroadDatabase) {
         if (!MasterDataRules.canDeleteCurrency(old)) return@withContext false
         database.currencyDao().softDeleteCurrency(id)
         true
+    }
+
+    suspend fun reorderCurrencies(orderedIds: List<Long>) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            orderedIds.forEachIndexed { idx, id ->
+                database.currencyDao().updateSortOrder(id, idx.toLong())
+            }
+        }
     }
 
     // ---------------------------------------------------------------- Recycle Bin

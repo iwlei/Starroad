@@ -253,15 +253,19 @@ object BackupArchive {
             snapshot.details
                 .mapNotNull { it.img?.takeIf(String::isNotBlank) }
                 .forEach { relPaths += it.trim() }
-            snapshot.accounts
-                .mapNotNull { it.icon?.trim()?.takeIf(String::isNotBlank) }
-                .forEach { raw ->
-                    val lower = raw.lowercase()
-                    if (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp")) {
-                        val rel = if (raw.startsWith("account_icons/")) raw else "account_icons/$raw"
-                        relPaths += rel
-                    }
+            fun addCustomIcon(dir: String, raw: String?) {
+                val clean = raw?.trim().orEmpty()
+                val lower = clean.lowercase()
+                if (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp")) {
+                    val rel = if (clean.startsWith("$dir/")) clean else "$dir/$clean"
+                    relPaths += rel
                 }
+            }
+            snapshot.accounts.forEach { addCustomIcon("account_icons", it.icon) }
+            snapshot.members.forEach { addCustomIcon("member_avatars", it.icon) }
+            snapshot.shops.forEach { addCustomIcon("shop_icons", it.icon) }
+            snapshot.categoryBig.forEach { addCustomIcon("category_icons", it.icon) }
+            snapshot.categorySmall.forEach { addCustomIcon("category_icons", it.icon) }
 
             for (rel in relPaths.take(MAX_IMAGES)) {
                 if (!isSafeRelativePath(rel)) continue
@@ -525,7 +529,12 @@ object BackupArchive {
 
     private fun isSafeRelativePath(rel: String): Boolean {
         if (rel.isBlank() || rel.startsWith("/") || rel.contains("..") || rel.contains("\\")) return false
-        return rel.startsWith("covers/") || rel.startsWith("images/") || rel.startsWith("account_icons/")
+        return rel.startsWith("covers/") ||
+            rel.startsWith("images/") ||
+            rel.startsWith("account_icons/") ||
+            rel.startsWith("member_avatars/") ||
+            rel.startsWith("shop_icons/") ||
+            rel.startsWith("category_icons/")
     }
 
     private fun sha256Hex(value: String): String =

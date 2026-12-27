@@ -186,6 +186,7 @@ internal sealed interface StarroadRoute : NavKey {
         val bigTypeId: Long = 0L,
         val tagId: Long = 0L,
         val shopId: Long = 0L,
+        val memberId: Long = 0L,
         val accountId: Long = 0L,
         val onlyNoTag: Boolean = false,
         val onlyNoShop: Boolean = false,
@@ -1329,6 +1330,8 @@ internal fun StarroadApp(
                                         if (route.shopId > 0L) add(route.shopId)
                                         addAll(route.shopIds)
                                     },
+                                    memberIds = if (route.memberId > 0L) setOf(route.memberId) else emptySet(),
+                                    defaultMemberId = members.firstOrNull { it.isDeleted == 0 && it.isDefault != 0 }?.id ?: 0L,
                                     accountIds = buildSet {
                                         if (route.accountId > 0L) add(route.accountId)
                                         addAll(route.accountIds)

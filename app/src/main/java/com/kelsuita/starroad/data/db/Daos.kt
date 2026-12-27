@@ -115,6 +115,9 @@ interface CurrencyDao {
     @Query("UPDATE currency SET is_deleted = 1 WHERE id = :id")
     suspend fun softDeleteCurrency(id: Long)
 
+    @Query("UPDATE currency SET sort_order = :order WHERE id = :id")
+    suspend fun updateSortOrder(id: Long, order: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<CurrencyEntity>)
 
@@ -254,6 +257,15 @@ interface AccountDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGroup(item: AccountGroupEntity): Long
 
+    @Update
+    suspend fun updateGroup(item: AccountGroupEntity)
+
+    @Query("UPDATE account_group SET is_deleted = 1 WHERE id = :id")
+    suspend fun softDeleteGroup(id: Long)
+
+    @Query("SELECT * FROM account WHERE is_deleted = 0 AND type = :type ORDER BY sort_order ASC, id ASC")
+    suspend fun getActiveByType(type: Int): List<AccountEntity>
+
     @Query("UPDATE account_group SET sort_order = :order WHERE id = :id")
     suspend fun updateGroupSortOrder(id: Long, order: Long)
 
@@ -356,6 +368,18 @@ interface CategoryDao {
     @Query("DELETE FROM category_big WHERE book_id = :bookId")
     suspend fun deleteBigByBook(bookId: Long)
 
+    @Query("SELECT * FROM category_big WHERE book_id = :bookId AND detail_type = :detailType AND is_deleted = 0 ORDER BY sort_order ASC, id ASC")
+    suspend fun getActiveBigByBookAndType(bookId: Long, detailType: Int): List<CategoryBigEntity>
+
+    @Query("SELECT * FROM category_small WHERE book_id = :bookId AND detail_type = :detailType AND is_deleted = 0 ORDER BY sort_order ASC, id ASC")
+    suspend fun getActiveSmallByBookAndType(bookId: Long, detailType: Int): List<CategorySmallEntity>
+
+    @Query("UPDATE category_big SET is_deleted = 1 WHERE book_id = :bookId AND detail_type = :detailType AND is_system = 0")
+    suspend fun softDeleteBigByBookAndType(bookId: Long, detailType: Int)
+
+    @Query("UPDATE category_small SET is_deleted = 1 WHERE book_id = :bookId AND detail_type = :detailType AND is_system = 0")
+    suspend fun softDeleteSmallByBookAndType(bookId: Long, detailType: Int)
+
     @Query("SELECT * FROM category_big ORDER BY sort_order ASC, id ASC")
     suspend fun getAllBig(): List<CategoryBigEntity>
 
@@ -406,6 +430,21 @@ interface TagDao {
 
     @Query("UPDATE tag_group SET is_deleted = 1 WHERE id = :id")
     suspend fun softDeleteGroup(id: Long)
+
+    @Query("UPDATE tag_group SET sort_order = :order WHERE id = :id")
+    suspend fun updateGroupSortOrder(id: Long, order: Long)
+
+    @Query("SELECT * FROM tag_group WHERE book_id = :bookId AND is_deleted = 0 ORDER BY sort_order ASC, id ASC")
+    suspend fun getActiveGroups(bookId: Long): List<TagGroupEntity>
+
+    @Query("SELECT * FROM tag WHERE book_id = :bookId AND is_deleted = 0 ORDER BY sort_order ASC, id ASC")
+    suspend fun getActiveByBook(bookId: Long): List<TagEntity>
+
+    @Query("UPDATE tag SET group_id = :groupId WHERE id IN (:ids)")
+    suspend fun updateTagGroup(ids: List<Long>, groupId: Long)
+
+    @Query("UPDATE tag SET group_id = :targetGroupId WHERE group_id = :fromGroupId")
+    suspend fun moveTagsFromGroup(fromGroupId: Long, targetGroupId: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTag(item: TagEntity): Long
@@ -464,6 +503,21 @@ interface ShopDao {
     @Query("UPDATE shop_group SET is_deleted = 1 WHERE id = :id")
     suspend fun softDeleteGroup(id: Long)
 
+    @Query("UPDATE shop_group SET sort_order = :order WHERE id = :id")
+    suspend fun updateGroupSortOrder(id: Long, order: Long)
+
+    @Query("SELECT * FROM shop_group WHERE book_id = :bookId AND is_deleted = 0 ORDER BY sort_order ASC, id ASC")
+    suspend fun getActiveGroups(bookId: Long): List<ShopGroupEntity>
+
+    @Query("SELECT * FROM shop WHERE book_id = :bookId AND is_deleted = 0 ORDER BY sort_order ASC, id ASC")
+    suspend fun getActiveByBook(bookId: Long): List<ShopEntity>
+
+    @Query("UPDATE shop SET group_id = :groupId WHERE id IN (:ids)")
+    suspend fun updateShopGroup(ids: List<Long>, groupId: Long)
+
+    @Query("UPDATE shop SET group_id = :targetGroupId WHERE group_id = :fromGroupId")
+    suspend fun moveShopsFromGroup(fromGroupId: Long, targetGroupId: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertShop(item: ShopEntity): Long
 
@@ -496,6 +550,9 @@ interface MemberDao {
 
     @Query("SELECT * FROM member WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): MemberEntity?
+
+    @Query("SELECT * FROM member WHERE book_id = :bookId AND is_deleted = 0 ORDER BY sort_order ASC, id ASC")
+    suspend fun getActiveByBook(bookId: Long): List<MemberEntity>
 
     @Query("SELECT * FROM member ORDER BY sort_order ASC, id ASC")
     suspend fun getAll(): List<MemberEntity>
@@ -643,6 +700,18 @@ interface DetailDao {
 
     @Query("UPDATE detail SET is_deleted = 0, last_update_time_ms = :nowMs WHERE detail_type = 4 AND source = 5 AND cycle_id = :parentId AND is_deleted = 1")
     suspend fun restoreRefundChildrenForParent(parentId: Long, nowMs: Long)
+
+    @Query("UPDATE detail SET is_deleted = 1, last_update_time_ms = :nowMs WHERE book_id = :bookId AND is_deleted = 0")
+    suspend fun softDeleteAllByBook(bookId: Long, nowMs: Long)
+
+    @Query("UPDATE detail SET big_type_id = :targetBigId, big_type_name = :targetBigName, last_update_time_ms = :nowMs WHERE small_type_id = :smallId AND is_deleted = 0")
+    suspend fun updateBigCategoryForSmall(smallId: Long, targetBigId: Long, targetBigName: String, nowMs: Long)
+
+    @Query("UPDATE detail SET big_type_id = :toBigId, big_type_name = :toBigName, small_type_id = :toSmallId, small_type_name = :toSmallName, last_update_time_ms = :nowMs WHERE small_type_id = :fromSmallId AND is_deleted = 0")
+    suspend fun migrateSmallCategory(fromSmallId: Long, toBigId: Long, toBigName: String, toSmallId: Long, toSmallName: String, nowMs: Long)
+
+    @Query("UPDATE detail SET shop_id = :toShopId, shop_name = :toShopName, last_update_time_ms = :nowMs WHERE shop_id = :fromShopId AND is_deleted = 0")
+    suspend fun migrateShop(fromShopId: Long, toShopId: Long, toShopName: String, nowMs: Long)
 
     @Query("UPDATE detail SET is_deleted = 1, last_update_time_ms = :nowMs WHERE id IN (:ids)")
     suspend fun softDeleteByIds(ids: List<Long>, nowMs: Long)
