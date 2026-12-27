@@ -58,6 +58,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassScrollableTabRow
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
@@ -128,6 +129,68 @@ internal fun SegmentedTypeRow(
                 selectedContentColor = MiuixTheme.colorScheme.onBackground,
             ),
             maxWidth = Dp.Infinity,
+        )
+    }
+}
+
+/**
+ * Scrollable multi-tab dimension selector following Miuix 0.9.5-rc06:
+ * - Blur ON: [GlassScrollableTabRow] sampling a sibling [LayerBackdrop].
+ * - Blur OFF: [TabRowWithContour].
+ */
+@Composable
+internal fun ScrollableDimensionTabRow(
+    tabs: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    insideCard: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
+) {
+    val blurActive = LocalBlurActive.current
+    if (blurActive) {
+        val inContainer = insideCard || LocalSheetGlass.current
+        val backdropColor = if (inContainer) {
+            MiuixTheme.colorScheme.surfaceContainer
+        } else {
+            pageSurfaceColor()
+        }
+        Box(modifier.fillMaxWidth()) {
+            val rowBackdrop = rememberLayerBackdrop(backgroundColor = backdropColor)
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .layerBackdrop(rowBackdrop)
+                    .background(backdropColor),
+            )
+            GlassScrollableTabRow(
+                tabs = tabs,
+                selectedIndex = selectedIndex,
+                onSelect = onSelect,
+                backdrop = rowBackdrop,
+                contentPadding = contentPadding,
+                shadow = if (inContainer) null else GlassShadows.Float,
+                height = GlassTabRowDefaults.NeutralHeight,
+                tabGap = 8.dp,
+                minTabWidth = 56.dp,
+                colors = GlassTabRowDefaults.primaryColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    } else {
+        TabRowWithContour(
+            tabs = tabs,
+            selectedTabIndex = selectedIndex,
+            onTabSelected = onSelect,
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
+            colors = TabRowDefaults.tabRowColors(
+                backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
+                selectedBackgroundColor = MiuixTheme.colorScheme.surfaceContainer,
+                selectedContentColor = MiuixTheme.colorScheme.onBackground,
+            ),
+            minWidth = 56.dp,
         )
     }
 }
