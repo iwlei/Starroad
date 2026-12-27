@@ -85,11 +85,14 @@ private fun homeBookPillTextStyle(): TextStyle = MiuixTheme.textStyles.body2.cop
  * whose own size is fixed to its diameter unless constraints force a wider measure.
  */
 @Composable
-internal fun rememberHomeBookPillWidth(name: String): Dp {
+internal fun rememberHomeBookPillWidth(
+    name: String,
+    maxTextWidth: Dp = 180.dp,
+): Dp {
     val textStyle = homeBookPillTextStyle()
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val maxTextWidthPx = with(density) { 180.dp.roundToPx() }
+    val maxTextWidthPx = with(density) { maxTextWidth.roundToPx() }
     val measuredTextWidthPx = remember(name, textStyle, textMeasurer, maxTextWidthPx) {
         textMeasurer.measure(
             text = AnnotatedString(name),
@@ -113,6 +116,7 @@ internal fun rememberHomeBookPillWidth(name: String): Dp {
 internal fun HomeBookPillContent(
     name: String,
     modifier: Modifier = Modifier,
+    maxTextWidth: Dp = 180.dp,
 ) {
     val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val chevronColor = MiuixTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.46f else 0.42f)
@@ -136,7 +140,7 @@ internal fun HomeBookPillContent(
             color = MiuixTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 180.dp),
+            modifier = Modifier.widthIn(max = maxTextWidth),
         )
         Spacer(modifier = Modifier.width(2.dp))
         Icon(
@@ -156,12 +160,13 @@ internal fun HomeBookPillContent(
 internal fun HomeBookPill(
     name: String,
     modifier: Modifier = Modifier,
+    maxTextWidth: Dp = 180.dp,
 ) {
     Box(
         modifier = modifier.height(44.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        HomeBookPillContent(name = name)
+        HomeBookPillContent(name = name, maxTextWidth = maxTextWidth)
     }
 }
 
@@ -261,7 +266,7 @@ internal fun HomeBookDropdownPopup(
 }
 
 @Composable
-private fun BookPopupRow(
+internal fun BookPopupRow(
     name: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -452,7 +457,7 @@ private fun BookSheetRow(
 }
 
 @Composable
-private fun BookPickerBadge(
+internal fun BookPickerBadge(
     selected: Boolean,
     sizeDp: Int,
     iconSizeDp: Int,
