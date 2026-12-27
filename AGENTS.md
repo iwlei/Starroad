@@ -35,7 +35,7 @@ app/src/main/java/com/kelsuita/starroad/
 ├── StarroadApp.kt                # 根组合：Backdrop 层次、NavDisplay、底栏/侧边栏、单双栏迁移
 ├── RootBackCoordinator.kt        # 根返回调度（Android 14+ NavigationBackHandler）
 ├── data/                         # Room DB (v6)、Repository、Preferences、AppLock (Argon2id)、SchemeRouter (/create & /dialog)、CustomFontManager、FontDownloads、BackupArchive、i18n
-├── domain/                       # 纯业务引擎（Money、ChartEngine、CycleEngine、BudgetEngine（含日/法定工作日/法定节假日周期）、DetailFilterEngine、ReimbursementEngine、HomeSummaryCalculator 等）
+├── domain/                       # 纯业务引擎（Money、ChartEngine、AssetReportEngine、CycleEngine、BudgetEngine（含日/法定工作日/法定节假日周期）、DetailFilterEngine、ReimbursementEngine、HomeSummaryCalculator 等）
 ├── provider/                     # StarswishAccountProvider（signature|knownSigner + knownCerts 只读账户余额 ContentProvider，接入文档见 docs/STARSWISH_PROVIDER_GUIDE.md）
 ├── sync/                         # 万事达汇率自动更新、中国法定节假日更新、本地/WebDAV 备份、LCH 导入（严格对齐小星标准输出规范）、提醒调度
 ├── auto/                         # 自动记账模块（Tally 规则内核 + 独立隔离增强层）
@@ -55,9 +55,10 @@ app/src/main/java/com/kelsuita/starroad/
     ├── PreferenceFlash.kt        # LazyScrollController / SettingsScrollController（derivedStateOf isScrolled）与搜索闪烁定位
     ├── StarroadTopAppBar.kt      # GlassTopAppBar / TopAppBar / SmallTopAppBar 统一封装
     ├── HomePage.kt / HomeBookPicker.kt  # 首页与 Eta 风格账本胶囊/玻璃弹层（超 8 本回落搜索弹窗）、无预算空态卡
+    ├── AccountsPage.kt / AssetReportPage.kt  # 账户页（顶栏对齐小星：添加/资产报表/更多）与独立资产报表页（双饼图+净资产趋势+历期表）
     ├── CalendarPage.kt           # 日历页（对齐小星模式胶囊、数字格式、红绿颜色与 5 档热力图）
     ├── BudgetPages.kt / AccountSortPage.kt  # 预算管理（含日/法定工作日/法定节假日）与分组内拖拽排序
-    ├── MorePage.kt / SettingsPage.kt / TabletSettingsScreen.kt / SettingsRegistry.kt  # 平铺设置目录、GlassSearchOverlay 搜索、单双栏复用
+    ├── SettingsDirectory.kt / SettingsEntryComponents.kt / SettingsPage.kt / TabletSettingsScreen.kt / SettingsRegistry.kt  # 声明式唯一目录树、星愿风格彩色图标（随莫奈统一）、SettingsScaffold、统一根页 SettingsHomeScreen、GlassSearchOverlay 搜索与单双栏复用
     ├── Pickers.kt                # 账本/分类/账户(单账户+组合付款+快速新建)/日期时间等选择器
     ├── DetailCreatePage.kt       # 记一笔主页面
     ├── DetailCreateSheets.kt     # 记一笔独立弹窗（币种、优惠、退款列表/编辑、标签/角色选择器、memberAmount `{"data":[...]}` 解析）
@@ -119,10 +120,15 @@ app/src/main/java/com/kelsuita/starroad/
      - 模式胶囊为 `收支 / 支出 / 收入 / 结余`（默认 `收支`，索引 `0..3`）。
      - 金额固定两位小数（`HALF_UP`，不去掉 `.00`，无千分位），满 `100 万` 用 `万`、满 `1 亿` 用 `亿`，`9.sp` 等宽 `tnum`，格高 `60.dp`。
      - 收支模式无热力底色并同时展示绿色收入与红色支出（最多 2 行）；支出/收入/结余模式按当月均值 5 档透明度（`0.10..0.50`）显示热力背景及单行红/绿金额，结余正数带 `+` 且为绿、负数为红。
-   - **主题设置、平铺设置页与首页预算卡约定**：
+   - **账户页与资产报表（对齐小星）**：
+     - 账户页顶栏右侧按钮顺序为 `添加账户 (iconAdd)` + `8.dp` + `资产报表 (iconChart)` + `8.dp` + `更多`（收纳搜索账户、隐藏账户、账户排序、展开/收起所有）。
+     - 资产报表为独立二级页（`StarroadRoute.AssetReport` / `AssetReportPage.kt` + `AssetReportEngine.kt`）：包含资产构成饼图、负债构成饼图（中心切换占比/金额）、净资产趋势折线图（可点击查点）、历期净资产变化明细表与右上角报表设置弹窗（显示开关与 5–10 切片数）；每张卡片的 `SegmentedTypeRow`（账户/类型、月统计/年统计）位于卡片上方（标题下方、图表上方）。
+   - **声明式设置架构、星愿风格图标与首页预算卡约定**：
      - 「深色模式纯黑背景」开关保留在 `monetEnabled` 折叠区内（用户明确要求）。
-     - 「自定义字体」入口位于「外观」卡片内（模糊效果与收支配色之间），完整对齐星愿（跟随系统 / 梦源宋体 Full VF 前台服务下载 / 本地导入 / `fvar` 字重滑块），**不提供作用范围选项**（始终全局生效），预览文案硬编码为中文 `睡起觉微寒 梅花鬓上残`、英文 `The Quick Brown Fox Jumps`、数字 `0123456789 !@#$%&`。
-     - 设置页（`MorePage` / `SettingsPage` / `TabletSettingsScreen`）共用 `settingsDirectoryItems` 平铺目录（无图标、不预留冗余开关），底栏第 4 项为「设置」；搜索统一使用 Miuix `GlassSearchOverlay` + 顶栏搜索图标（与星愿对齐）；「预算管理」（`StarroadRoute.BudgetList`）在 `features.budget` 下同时出现在设置目录与搜索索引。
+     - 「自定义字体」入口位于「外观与交互 → 主题」卡片内（模糊效果与收支配色之间），完整对齐星愿（跟随系统 / 梦源宋体 Full VF 前台服务下载 / 本地导入 / `fvar` 字重滑块），**不提供作用范围选项**（始终全局生效），预览文案硬编码为中文 `睡起觉微寒 梅花鬓上残`、英文 `The Quick Brown Fox Jumps`、数字 `0123456789 !@#$%&`。
+     - 设置架构由 `SettingsDirectory.kt` 的 `SETTINGS_DIRECTORY_ROOTS` 作为**唯一数据源**驱动：`SETTINGS_SECONDARY_ROOTS`、父子归属、单双栏 `settingsRouteChain`、标题与 `buildSettingsSearchIndex` 全部自动派生，禁止再手写平行映射或搜索表；`MorePage.kt` 已移除，底栏第 4 项、入栈 `SettingsRoot` 与平板左栏统一复用 `SettingsHomeScreen` + `settingsDirectoryItems`。
+     - 设置根页 5 卡排布为：① `账本与基础资料`（含账本管理、预算管理、5 类分类、标签/角色/商家、唯一币种与汇率入口）；② `记账`（直接铺偏好 section，并收入周期/报销/应收应付/模板工具卡与功能开关，不再套「偏好设置」中间层）/ `报表与统计` / `外观与交互`（主题 / 显示与格式 / 导航与首页 / 交互）/ `通知`；③ `扩展与自动化`（唯一自动记账入口）/ `安全与隐私`；④ `数据管理`（备份、导入与回收站）；⑤ `通用与关于`（语言 + 作者卡/贡献者/鸣谢）+ `开发者选项`。全设置树最多两级，仅「备注设置 → 常用备注」为第三级列表管理。
+     - 设置图标完全对齐星愿（`SettingsEntryComponents.kt` 的 `SettingsAccentResolver` + `SettingsEntryIcon`）：`28.dp` G2 圆角方块 + `18.dp` 符号，默认配色下各模块彩色，开启莫奈或自定义主题色时自动统一为 `primary` / `onPrimary`；仅设置根页与搜索分组首行显示图标块，二级设置页保持纯文字。
      - 首页预算卡只要 `showBudgetFeature && homeConfig.showBudgetCard` 就显示，无预算时展示空态卡（`home.budget_empty` = `暂无显示在首页的预算或目标`），点击卡片或右上角「更多预算」（`home.more_budget`）跳转预算管理。
      - 折叠区、开关与新增项应使用 `AnimatedVisibility` 或 `MiuixExpandableContent` 提供展开/收起动画，避免死开关（如已移除的 `hideBudgetMore`）或快捷入口重复胶囊（如重复的「日历」）。
      - 账户排序页（`AccountSortPage.kt`）按分组各自独立拖拽重排并持久化顺序，不再使用混乱的全局自定义排序。
