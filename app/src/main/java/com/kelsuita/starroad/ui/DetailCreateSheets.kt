@@ -59,7 +59,6 @@ import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -910,10 +909,10 @@ internal fun DetailMemberPickerSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (activeMembers.size >= 2) {
-                TabRow(
+                SegmentedTypeRow(
                     tabs = listOf(tr("detail.member.single"), tr("detail.member.multi")),
-                    selectedTabIndex = mode,
-                    onTabSelected = { next ->
+                    selectedIndex = mode,
+                    onSelect = { next ->
                         mode = next
                         if (next == 1 && pickedIds.isEmpty()) {
                             val fallback = selectedMemberId.takeIf { it > 0L }
