@@ -56,7 +56,8 @@ app/src/main/java/com/kelsuita/starroad/
     ├── StarroadTheme.kt          # StarroadThemeHost 共享主题宿主（全量继承主题模式/莫奈/纯黑/界面缩放/自定义字体与字重/收支色，供 MainActivity、AutoConfirmActivity 与 AutoOverlayHost 复用）
     ├── StarroadTopAppBar.kt      # GlassTopAppBar / TopAppBar / SmallTopAppBar 统一封装
     ├── HomePage.kt / HomeBookPicker.kt  # 首页与 Eta 风格账本胶囊/玻璃弹层（超 8 本回落搜索弹窗）、无预算空态卡
-    ├── AccountsPage.kt / AssetReportPage.kt / AccountIcons.kt / AccountCreateFlowPages.kt / AccountEditPage.kt  # 账户页（含 hideType==1 零余额自动隐藏）、独立资产报表页、126 项小星兼容账户图标注册表与占位徽章（缺失名单见 docs/ACCOUNT_ICONS_TODO.md）、小星三步新建账户流与四分组账户编辑页
+    ├── AccountsPage.kt / AssetReportPage.kt / AccountIcons.kt / AccountCreateFlowPages.kt / AccountEditPage.kt  # 账户页（含 hideType==1 零余额自动隐藏）、独立资产报表页、126 项小星兼容账户图标注册表与占位徽章（缺失名单见 docs/ACCOUNT_ICONS_TODO.md）、小星三步新建账户流（含自定义类型编辑/删除与 1:1 裁剪自定义图标）与四分组账户编辑页
+    ├── MasterAvatars.kt / MasterManageComponents.kt / MasterListPages.kt / TagShopManagePages.kt / CategoryManagePage.kt / BookManagePage.kt / CoverPicker.kt  # 角色/标签/商家/分类/账本/币种管理（对齐小星：角色 9 内置头像+相册裁剪、商家分组+首字/相册圆头像、标签分组+8预设/ARGB色、分类大类排序/改大类/收入大类联动/tint 0..14/自定义图标、全局统一 1:1 裁剪器、搜索/批量跨账本复制&删&改分组/查看明细/转移明细）
     ├── CalendarPage.kt           # 日历页（对齐小星模式胶囊、数字格式、红绿颜色与 5 档热力图）
     ├── BudgetPages.kt / AccountSortPage.kt  # 预算管理（含日/法定工作日/法定节假日）与分组内拖拽排序
     ├── SettingsDirectory.kt / SettingsEntryComponents.kt / SettingsPage.kt / TabletSettingsScreen.kt / SettingsRegistry.kt  # 声明式唯一目录树、星愿风格彩色图标（随莫奈统一）、SettingsScaffold、统一根页 SettingsHomeScreen、GlassSearchOverlay 搜索与单双栏复用
@@ -114,8 +115,15 @@ app/src/main/java/com/kelsuita/starroad/
      - 明细页长按弹出与小星对齐的操作 `AppBottomSheet`（复制/编辑/关联/删除等）；进入选择模式后右上角「全选」已足够，底部不再重复放「全选」按钮。
      - 选择模式/多选模式下按系统返回键必须先退出选择模式而不是退出页面（`AppBackHandler` 同步在 `StarroadApp.kt` 中拦截侧滑 `swipeDismiss`）。
      - 周期记账图标徽章使用 `MiuixIcons.Symbol.Replace`；已彻底删除语音记账功能。
-   - **角色（Member）与预算周期**：
-     - 角色统一称「角色」，默认角色切换、筛选与分摊共用统一选择器（内置新建按钮）；多人分摊 JSON 使用 `{"data":[...]}`，由 `ChartEngine` 与 `DetailCreateSheets` 统一解析。
+   - **角色（Member）、基础资料类别管理与图片裁剪（对齐小星）**：
+     - 角色统一称「角色」，默认角色切换、筛选与分摊共用统一选择器（内置新建按钮）；多人分摊 JSON 使用 `{"data":[...]}`，由 `ChartEngine`、`DetailFilterEngine` 与 `DetailCreateSheets` 统一解析（默认角色查看明细时同时匹配 `memberAmount == null` 的历史/LCH 明细）。
+     - **角色头像与缺失清单**：`MemberAvatarRegistry`（`ui/MasterAvatars.kt`）完整映射小星 9 个内置头像（`m3, m2, m8, m7, m1, m6, m5, m4, m9` → `res/drawable/ic_member_1..9`，`res/raw/keep.xml` 声明 `tools:keep="@drawable/ic_acc_*,@drawable/ic_member_*"` 防止 R8 资源压缩误删），未补齐时回退圆形彩色占位徽章；缺失清单见 `docs/MEMBER_AVATARS_TODO.md`。
+     - **自定义图片统一裁剪**：所有自定义图片导入均经过系统裁剪（`CoverPicker.kt` 的 `rememberCoverCropPicker` 与 `rememberSquareImageCropPicker` 1:1 裁剪），账户/角色/商家/分类自定义图分别保存至 `filesDir/{account_icons,member_avatars,shop_icons,category_icons}/`，并已全部纳入 `BackupArchive` 备份与 `ImageStorageCleaner` 孤儿清理。
+     - **类别管理统一能力（角色 / 标签 / 商家 / 分类）**：均支持搜索、拖拽排序（左栏分组 `DragReorderCard(wrapInCard = false)` 避免嵌套圆角卡片）、查看明细、转移明细（可选同时删除原项）、批量操作（跨账本复制、批量删除、标签/商家批量改分组）与删除前快捷转移。
+       - 标签管理（`TagShopManagePages.kt`）：双栏分组（`TagGroupEntity`）+ 8 预设色（`1..8`）与任意 ARGB 自定义色（完整保留 LCH 导入色不截断）。
+       - 商家管理（`TagShopManagePages.kt`）：双栏分组（`ShopGroupEntity`）+ 圆形首字头像 / 相册裁剪头像，禁止命名为「无商家」。
+       - 分类管理（`CategoryManagePage.kt`）：支出常显大类、收入按 `features.incomeBigCategory` 联动显隐左栏大类；支持大类拖拽排序与操作菜单、小类改所属大类并同步更新明细、行内一键星标常用、相册自定义图标、`tint` 完整 `0..14`（不做 `.mod(14)` 截断）、恢复默认分类并自动按同名小类迁移明细、转账仅锁定「账户互转」「信用还款」。
+       - 账本管理与币种管理：账本列表展示各账本明细数与「当前使用」标识、支持隐藏账本独立弹窗与清空账本明细；币种管理支持搜索与已启用币种拖拽排序。
      - 预算周期支持 每年 / 每月 / 每周 / 每日 / 法定工作日 / 法定节假日 / 自定义，周期切换在下方弹出底部选择菜单；日/法定工作日/法定节假日支持基准重置周期与剩余日均额度计算。
    - **日历（对齐小星）**：
      - 模式胶囊为 `收支 / 支出 / 收入 / 结余`（默认 `收支`，索引 `0..3`）。
@@ -124,8 +132,8 @@ app/src/main/java/com/kelsuita/starroad/
    - **账户页与资产报表（对齐小星）**：
      - 账户页顶栏右侧按钮顺序为 `添加账户 (iconAdd)` + `8.dp` + `资产报表 (iconChart)` + `8.dp` + `更多`（收纳搜索账户、隐藏账户、账户排序、展开/收起所有）；支持 `hideType == 1`（余额为 0 时自动归入隐藏账户）。
      - **账户图标与新建/编辑流（对齐小星）**：
-       - 新建账户走三步流：`AccountTypeSelect`（选类型/新建自定义类型）→ 储蓄卡/信用卡/网络账户经 `AccountBankSelect`（可搜索银行与互联网平台预设）→ `AccountEdit`（四组 `CardSection`：基础信息含图标与余额/信用卡欠款编辑、信用卡设置、账户设置含零余额自动隐藏与到期提醒、其他信息含备注/卡号/`otherInfo`）。
-       - `AccountIconRegistry`（`ui/AccountIcons.kt`）完整映射 126 个小星账户图标（兼容 `.lch` 导入的中文 `icon` 名称、别名与历史整数 `iconRes` 编码），优先加载 `res/drawable/ic_acc_*.xml|.png|.webp`（`res/raw/keep.xml` 声明 `tools:keep="@drawable/ic_acc_*"` 防止 R8 资源压缩误删），未补齐图标自动回退为彩色 G2 圆角占位徽章；缺失图标清单见 `docs/ACCOUNT_ICONS_TODO.md`。相册自定义图标缩放保存至 `filesDir/account_icons/`，并已纳入 `BackupArchive` 备份与 `ImageStorageCleaner` 孤儿清理。
+       - 新建账户走三步流：`AccountTypeSelect`（选类型/新建与编辑删除自定义类型，自定义 ID 从 `101` 起且若仍有活跃账户使用则拒绝删除）→ 储蓄卡/信用卡/网络账户经 `AccountBankSelect`（可搜索银行与互联网平台预设）→ `AccountEdit`（四组 `CardSection`：基础信息含图标与余额/信用卡欠款编辑、信用卡设置、账户设置含零余额自动隐藏与到期提醒、其他信息含备注/卡号/`otherInfo`）。
+       - `AccountIconRegistry`（`ui/AccountIcons.kt`）完整映射 126 个小星账户图标（兼容 `.lch` 导入的中文 `icon` 名称、别名与历史整数 `iconRes` 编码），优先加载 `res/drawable/ic_acc_*.xml|.png|.webp`（`res/raw/keep.xml` 声明 `tools:keep="@drawable/ic_acc_*,@drawable/ic_member_*"` 防止 R8 资源压缩误删），未补齐图标自动回退为彩色 G2 圆角占位徽章；缺失图标清单见 `docs/ACCOUNT_ICONS_TODO.md`。相册自定义图标经 1:1 裁剪后保存至 `filesDir/account_icons/`，并已纳入 `BackupArchive` 备份与 `ImageStorageCleaner` 孤儿清理。
      - 资产报表为独立二级页（`StarroadRoute.AssetReport` / `AssetReportPage.kt` + `AssetReportEngine.kt`）：包含资产构成饼图、负债构成饼图（中心切换占比/金额）、净资产趋势折线图（可点击查点）、历期净资产变化明细表（默认展示最近 12 期并按需展开更多）与右上角报表设置弹窗（显示开关与 5–10 切片数）；三张大卡片的标题统一外提为 Miuix `CardSection(SmallTitle)`，卡片内部顶部的 `SegmentedTypeRow`（`insideCard = true`）置于图表上方，历期表头（截止日期 / 本期变化 / 净资产）合入历期卡片内部。
      - **资产报表统计口径**：资产/负债饼图按净资产账户实际正负分流（正余额进资产、负余额取绝对值进负债，确保总额等于分项之和）；外币历史变动与当前净资产统一采用「当前汇率重述」；开启「待报销计入净资产」时，历史趋势按待报销支出入账日与关联报销回款日建模变动（支持批量合并报销不重复扣减）。
    - **报表页与图表排行（Miuix 化与小星对齐）**：
