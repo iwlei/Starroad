@@ -319,7 +319,6 @@ internal fun StarroadApp(
     var isNavigatingTab by remember { mutableStateOf(false) }
     var navJob by remember { mutableStateOf<Job?>(null) }
     var navBarInteracting by remember { mutableStateOf(false) }
-    var showHomeBookPicker by remember { mutableStateOf(false) }
     var devTapCount by remember { mutableIntStateOf(0) }
     val updateState by AppUpdates.state.collectAsState()
     val updateDownload by AppUpdates.download.collectAsState()
@@ -751,6 +750,7 @@ internal fun StarroadApp(
                                 when (tabOrder.getOrElse(page) { page }) {
                                     0 -> HomePage(
                                         currentBook = currentBook,
+                                        books = books,
                                         accounts = accounts,
                                         details = bookDetails,
                                         members = members,
@@ -780,7 +780,9 @@ internal fun StarroadApp(
                                             }
                                         },
                                         onToggleAmountsHidden = onToggleAmountsHidden,
-                                        onOpenBookPicker = { showHomeBookPicker = true },
+                                        onSelectBook = { target ->
+                                            scope.launch { detailRepository.switchCurrentBook(target.id) }
+                                        },
                                         onOpenSearch = { pushRoute(StarroadRoute.DetailSearch) },
                                         onOpenCalendar = { pushRoute(StarroadRoute.Calendar) },
                                         onOpenBackup = { pushRoute(StarroadRoute.Backup) },
@@ -1528,16 +1530,6 @@ internal fun StarroadApp(
                 }
             }
 
-            BookPickerSheet(
-                show = showHomeBookPicker,
-                books = books,
-                currentBookId = effectiveBookId,
-                onSelect = { target ->
-                    scope.launch { detailRepository.switchCurrentBook(target.id) }
-                },
-                onDismiss = { showHomeBookPicker = false },
-            )
-
             UpdateAvailableDialog(
                 release = updateDialogRelease,
                 download = updateDownload,
@@ -1593,7 +1585,7 @@ internal fun StarroadApp(
             )
         }
 
-        val backDialogsOpen = showHomeBookPicker || updateDialogRelease != null || quickSyncConflict != null
+        val backDialogsOpen = updateDialogRelease != null || quickSyncConflict != null
         if (android.os.Build.VERSION.SDK_INT >= 34 && appearance.predictiveBackEnabled && appearance.predictiveBackFix && activity != null) {
             com.kelsuita.starroad.ui.StarroadBackPreview(
                 activity = activity,

@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -37,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +54,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.kelsuita.starroad.data.DataDisplayConfig
 import com.kelsuita.starroad.data.HomeCustomConfig
@@ -104,6 +110,9 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPress
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -113,6 +122,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 @Composable
 internal fun HomePage(
     currentBook: BookEntity?,
+    books: List<BookEntity> = emptyList(),
     accounts: List<AccountEntity>,
     details: List<DetailEntity>,
     members: List<MemberEntity> = emptyList(),
@@ -136,7 +146,7 @@ internal fun HomePage(
     hideSystemDetails: Boolean = true,
     onCoverClick: () -> Unit = {},
     onToggleAmountsHidden: () -> Unit,
-    onOpenBookPicker: () -> Unit,
+    onSelectBook: (BookEntity) -> Unit = {},
     onOpenSearch: () -> Unit,
     onOpenCalendar: () -> Unit,
     onOpenBackup: () -> Unit,
@@ -160,7 +170,10 @@ internal fun HomePage(
 ) {
     val pageBackground = MiuixTheme.colorScheme.surface
     val blurActive = LocalBlurActive.current
+    // Official dual-backdrop structure: pageBackdrop records the whole Scaffold for sibling popups,
+    // contentBackdrop records the scrollable body for the top bar so the bar never samples itself.
     val pageBackdrop = rememberLayerBackdrop(backgroundColor = pageBackground)
+    val contentBackdrop = rememberLayerBackdrop(backgroundColor = pageBackground)
     val listState = rememberLazyListState()
     val scrollBehavior = MiuixScrollBehavior()
     val isScrolled by remember(listState, scrollBehavior) {
@@ -171,6 +184,39 @@ internal fun HomePage(
     var showTemplatePicker by remember { mutableStateOf(false) }
     var showFabLongPressChooser by remember { mutableStateOf(false) }
     var showAllQuickEntriesSheet by remember { mutableStateOf(false) }
+    val bookPopupAnchor = rememberGlassPopupAnchor()
+    val bookPillInteraction = remember { MutableInteractionSource() }
+    var showBookPopup by remember { mutableStateOf(false) }
+    var showBookSheet by remember { mutableStateOf(false) }
+    var pendingBookId by remember { mutableStateOf<Long?>(null) }
+    val bookPickerScope = rememberCoroutineScope()
+    val currentBookId = currentBook?.id ?: 0L
+    val currentBookName = currentBook?.name ?: tr("common.default_book")
+    val triggerBookPicker: () -> Unit = {
+        if (books.isNotEmpty()) {
+            if (books.size <= HOME_BOOK_POPUP_LIMIT) {
+                showBookPopup = true
+            } else {
+                showBookSheet = true
+            }
+        }
+    }
+    val confirmBookPick: (BookEntity) -> Unit = { book ->
+        if (pendingBookId == null) {
+            pendingBookId = book.id
+            bookPickerScope.launch {
+                try {
+                    delay(140L)
+                    onSelectBook(book)
+                    showBookPopup = false
+                    showBookSheet = false
+                    delay(400L)
+                } finally {
+                    pendingBookId = null
+                }
+            }
+        }
+    }
     val openQuickEntry: (String) -> Unit = { entryId ->
         when (entryId) {
             HomeQuickEntryIds.BUDGET -> onOpenBudgetList()
@@ -304,422 +350,262 @@ internal fun HomePage(
     }
     val fabLongPressModifier = rememberFabLongPressModifier(onFabLongClick)
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = pageBackground,
-        floatingActionButtonPosition = when (fabPosition) {
-            1 -> FabPosition.Center
-            2 -> FabPosition.Start
-            else -> FabPosition.End
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onAddClick,
-                modifier = Modifier
-                    .horizontalCutoutPadding()
-                    .padding(bottom = fabBottomExtra)
-                    .then(fabLongPressModifier),
-            ) {
-                Icon(
-                    imageVector = iconAdd,
-                    contentDescription = tr("home.add_record"),
-                    tint = MiuixTheme.colorScheme.onPrimary,
-                )
-            }
-        },
-        topBar = {
-            StarroadTopAppBar(
-                title = currentBook?.name ?: tr("common.default_book"),
-                glass = blurActive,
-                pageBackground = pageBackground,
-                backdrop = pageBackdrop,
-                isContentScrolled = isScrolled,
-                scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    TopBarIconButton(
-                        onClick = onOpenBookPicker,
-                        icon = iconBook,
-                        contentDescription = tr("picker.book.title"),
-                    )
-                },
-                actions = {
-                    TopBarIconButton(
-                        onClick = onOpenSearch,
-                        icon = iconSearch,
-                        contentDescription = tr("common.search"),
-                    )
-                    TopBarIconButton(
-                        onClick = onOpenBackup,
-                        icon = iconBackupData,
-                        contentDescription = tr("more.backup"),
-                    )
-                },
-            )
-        },
-    ) { innerPadding ->
-        Box(
+    Box(modifier = modifier.fillMaxSize()) {
+        Scaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (blurActive) Modifier.layerBackdrop(pageBackdrop) else Modifier),
-        ) {
-            CenteredContentBox {
-                PullToRefresh(
-                    isRefreshing = isRefreshing,
-                    onRefresh = { isRefreshing = true },
-                    pullToRefreshState = pullToRefreshState,
-                    contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
-                    topAppBarScrollBehavior = scrollBehavior,
-                    refreshTexts = listOf(
-                        tr("home.pull.pulling"),
-                        tr("home.pull.release"),
-                        tr("home.pull.refreshing"),
-                        tr("home.pull.complete"),
-                    ),
+            containerColor = pageBackground,
+            floatingActionButtonPosition = when (fabPosition) {
+                1 -> FabPosition.Center
+                2 -> FabPosition.Start
+                else -> FabPosition.End
+            },
+            floatingActionButton = {
+                FloatingActionButton(
+                    onClick = onAddClick,
+                    modifier = Modifier
+                        .horizontalCutoutPadding()
+                        .padding(bottom = fabBottomExtra)
+                        .then(fabLongPressModifier),
                 ) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .scrollEndHaptic()
-                            .overScrollVertical(onOffsetChanged = rememberOverscrollOffsetHandler(scrollBehavior))
-                            .nestedScroll(scrollBehavior.nestedScrollConnection),
-                        overscrollEffect = null,
-                        contentPadding = PaddingValues(
-                            start = 12.dp,
-                            end = 12.dp,
-                            top = innerPadding.calculateTopPadding() + 8.dp,
-                            bottom = maxOf(innerPadding.calculateBottomPadding(), contentPadding.calculateBottomPadding()) + 96.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                    item(key = "home_cover") {
-                        HomeCoverCard(
-                            primaryLabel = tr(m1.labelKey),
-                            primaryAmount = Money.format(metric1, currencyCode = baseCurrencyCode, hidden = amountsHidden),
-                            secondLabel = tr(m2.labelKey),
-                            secondAmount = Money.format(metric2, currencyCode = baseCurrencyCode, hidden = amountsHidden),
-                            thirdLabel = tr(m3.labelKey),
-                            thirdAmount = Money.format(metric3, currencyCode = baseCurrencyCode, hidden = amountsHidden),
-                            amountsHidden = amountsHidden,
-                            coverRelPath = coverRelPath,
-                            coverTextDark = homeConfig.coverTextDark,
-                            onCoverClick = onCoverClick,
-                            onToggleHidden = onToggleAmountsHidden,
+                    Icon(
+                        imageVector = iconAdd,
+                        contentDescription = tr("home.add_record"),
+                        tint = MiuixTheme.colorScheme.onPrimary,
+                    )
+                }
+            },
+            topBar = {
+                StarroadTopAppBar(
+                    title = "",
+                    expandable = false,
+                    forceCompact = true,
+                    glass = blurActive,
+                    pageBackground = pageBackground,
+                    backdrop = if (blurActive) contentBackdrop else null,
+                    isContentScrolled = isScrolled,
+                    scrollBehavior = scrollBehavior,
+                    navigationIcon = {
+                        Box(
+                            modifier = Modifier
+                                .glassPopupAnchor(
+                                    anchor = bookPopupAnchor,
+                                    cornerRadius = 20.dp,
+                                    floating = false,
+                                )
+                                .glassPress(bookPillInteraction, enabled = true)
+                                .clickable(
+                                    interactionSource = bookPillInteraction,
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClick = triggerBookPicker,
+                                )
+                                .semantics { contentDescription = tr("picker.book.title") },
+                        ) {
+                            HomeBookPill(
+                                name = currentBookName,
+                                backdrop = if (blurActive) contentBackdrop else null,
+                            )
+                        }
+                    },
+                    actions = {
+                        TopBarIconButton(
+                            onClick = onOpenSearch,
+                            icon = iconSearch,
+                            contentDescription = tr("common.search"),
                         )
-                    }
+                        TopBarIconButton(
+                            onClick = onOpenBackup,
+                            icon = iconBackupData,
+                            contentDescription = tr("more.backup"),
+                        )
+                    },
+                )
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (blurActive) Modifier.layerBackdrop(contentBackdrop) else Modifier),
+            ) {
+                CenteredContentBox {
+                    PullToRefresh(
+                        isRefreshing = isRefreshing,
+                        onRefresh = { isRefreshing = true },
+                        pullToRefreshState = pullToRefreshState,
+                        contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
+                        topAppBarScrollBehavior = scrollBehavior,
+                        refreshTexts = listOf(
+                            tr("home.pull.pulling"),
+                            tr("home.pull.release"),
+                            tr("home.pull.refreshing"),
+                            tr("home.pull.complete"),
+                        ),
+                    ) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .scrollEndHaptic()
+                                .overScrollVertical(onOffsetChanged = rememberOverscrollOffsetHandler(scrollBehavior))
+                                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                            overscrollEffect = null,
+                            contentPadding = PaddingValues(
+                                start = 12.dp,
+                                end = 12.dp,
+                                top = innerPadding.calculateTopPadding() + 8.dp,
+                                bottom = maxOf(innerPadding.calculateBottomPadding(), contentPadding.calculateBottomPadding()) + 96.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                        item(key = "home_cover") {
+                            HomeCoverCard(
+                                primaryLabel = tr(m1.labelKey),
+                                primaryAmount = Money.format(metric1, currencyCode = baseCurrencyCode, hidden = amountsHidden),
+                                secondLabel = tr(m2.labelKey),
+                                secondAmount = Money.format(metric2, currencyCode = baseCurrencyCode, hidden = amountsHidden),
+                                thirdLabel = tr(m3.labelKey),
+                                thirdAmount = Money.format(metric3, currencyCode = baseCurrencyCode, hidden = amountsHidden),
+                                amountsHidden = amountsHidden,
+                                coverRelPath = coverRelPath,
+                                coverTextDark = homeConfig.coverTextDark,
+                                onCoverClick = onCoverClick,
+                                onToggleHidden = onToggleAmountsHidden,
+                            )
+                        }
 
-                    orderedHomeModules.forEach { moduleId ->
-                        when (moduleId) {
-                            HomeModuleIds.TODAY_CALENDAR -> item(key = "home_today_calendar") {
-                                val (hasTodayRecords, todayIncome, todayExpense) = todaySummary
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    cornerRadius = AppCardRadius,
-                                    insideMargin = PaddingValues(0.dp),
-                                    pressFeedbackType = PressFeedbackType.Sink,
-                                    showIndication = true,
-                                    onClick = onOpenCalendar,
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        ColoredSymbolBadge(
-                                            icon = iconDate,
-                                            color = if (hasTodayRecords) MiuixTheme.colorScheme.tertiaryContainer else MiuixTheme.colorScheme.surfaceContainerHigh,
-                                            tint = if (hasTodayRecords) MiuixTheme.colorScheme.onTertiaryContainer else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                            sizeDp = 34,
-                                            iconSizeDp = 18,
-                                            cornerDp = 10,
-                                        )
-                                        Spacer(Modifier.width(12.dp))
-                                        Text(
-                                            text = todayLabel,
-                                            style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
-                                            color = MiuixTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Text(
-                                            text = tr("home.today_income_short"),
-                                            style = MiuixTheme.textStyles.footnote1,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(
-                                            text = Money.format(todayIncome, baseCurrencyCode, hidden = amountsHidden),
-                                            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                                            color = incomeColor(),
-                                            maxLines = 1,
-                                        )
-                                        Spacer(Modifier.width(10.dp))
-                                        Text(
-                                            text = tr("home.today_expense_short"),
-                                            style = MiuixTheme.textStyles.footnote1,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(
-                                            text = Money.format(todayExpense, baseCurrencyCode, hidden = amountsHidden),
-                                            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                                            color = expenseColor(),
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-                            }
-
-                            HomeModuleIds.QUICK_ENTRY -> if (homeConfig.showQuickEntry && homeConfig.quickEntries.isNotEmpty()) {
-                                item(key = "home_quick_entry") {
-                                    HomeQuickEntryCard(
-                                        entries = homeConfig.quickEntries,
-                                        onSelect = openQuickEntry,
-                                        onOpenAll = { showAllQuickEntriesSheet = true },
-                                    )
-                                }
-                            }
-
-                            HomeModuleIds.EXPENSE_CHART -> if (homeConfig.showExpenseChart) {
-                                item(key = "home_expense_chart") {
-                                    HomeCategoryBreakdownCard(
-                                        title = tr("home.chart.month_expense_title"),
-                                        items = monthExpenseTop,
-                                        totalCents = monthSummary.expenseCents,
-                                        barColor = expenseColor(),
-                                        currencyCode = baseCurrencyCode,
-                                        amountsHidden = amountsHidden,
-                                        onClick = onOpenChart,
-                                    )
-                                }
-                            }
-
-                            HomeModuleIds.INCOME_CHART -> if (homeConfig.showIncomeChart) {
-                                item(key = "home_income_chart") {
-                                    HomeCategoryBreakdownCard(
-                                        title = tr("home.chart.month_income_title"),
-                                        items = monthIncomeTop,
-                                        totalCents = monthSummary.incomeCents,
-                                        barColor = incomeColor(),
-                                        currencyCode = baseCurrencyCode,
-                                        amountsHidden = amountsHidden,
-                                        onClick = onOpenChart,
-                                    )
-                                }
-                            }
-
-                            HomeModuleIds.COMPARE_CHART -> if (homeConfig.showCompareChart) {
-                                item(key = "home_compare_chart") {
-                                    HomeCompareChartCard(
-                                        expenseCents = monthSummary.expenseCents,
-                                        incomeCents = monthSummary.incomeCents,
-                                        currencyCode = baseCurrencyCode,
-                                        amountsHidden = amountsHidden,
-                                        onClick = onOpenChart,
-                                    )
-                                }
-                            }
-
-                            HomeModuleIds.REPORT_SUMMARY -> if (homeConfig.showReportSummary) {
-                                item(key = "home_report_summary") {
-                                    val elapsedDays = (((nowMs - monthRange.startMs) / 86_400_000L) + 1L).coerceAtLeast(1L)
-                                    HomeReportSummaryCard(
-                                        expenseCents = monthSummary.expenseCents,
-                                        incomeCents = monthSummary.incomeCents,
-                                        dailyAvgExpenseCents = monthSummary.expenseCents / elapsedDays,
-                                        recordCount = monthActiveDetails.size,
-                                        currencyCode = baseCurrencyCode,
-                                        amountsHidden = amountsHidden,
-                                        onClick = onOpenChart,
-                                    )
-                                }
-                            }
-
-                            HomeModuleIds.BUDGET -> if (showBudgetFeature && homeConfig.showBudgetCard) {
-                                item(key = "home_budget_card") {
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            SmallTitle(
-                                                text = tr("home.quick.budget"),
-                                                insideMargin = SectionTitlePadding,
-                                            )
-                                            Text(
-                                                text = tr("home.more_budget"),
-                                                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                                                color = MiuixTheme.colorScheme.primary,
-                                                modifier = Modifier
-                                                    .clickable(onClick = onOpenBudgetList)
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                            )
-                                        }
-                                        if (homeBudgets.isEmpty()) {
-                                            Card(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                cornerRadius = AppCardRadius,
-                                                insideMargin = PaddingValues(0.dp),
-                                                pressFeedbackType = PressFeedbackType.Sink,
-                                                showIndication = true,
-                                                onClick = onOpenBudgetList,
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(horizontal = 16.dp, vertical = 18.dp),
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    Text(
-                                                        text = tr("home.budget_empty"),
-                                                        style = MiuixTheme.textStyles.body2,
-                                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                                        textAlign = TextAlign.Center,
-                                                    )
-                                                }
-                                            }
-                                        } else {
-                                            Card(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                cornerRadius = AppCardRadius,
-                                                insideMargin = PaddingValues(0.dp),
-                                            ) {
-                                                homeBudgets.forEachIndexed { idx, bp ->
-                                                    BudgetProgressRow(
-                                                        progress = bp,
-                                                        baseCode = baseCurrencyCode,
-                                                        amountsHidden = amountsHidden,
-                                                        onClick = onOpenBudgetList,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            HomeModuleIds.OTHER -> if (pendingBxItems.isNotEmpty() || preReceivables.isNotEmpty() || prePayables.isNotEmpty()) {
-                                item(key = "home_summary_shortcuts") {
+                        orderedHomeModules.forEach { moduleId ->
+                            when (moduleId) {
+                                HomeModuleIds.TODAY_CALENDAR -> item(key = "home_today_calendar") {
+                                    val (hasTodayRecords, todayIncome, todayExpense) = todaySummary
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),
                                         cornerRadius = AppCardRadius,
                                         insideMargin = PaddingValues(0.dp),
+                                        pressFeedbackType = PressFeedbackType.Sink,
+                                        showIndication = true,
+                                        onClick = onOpenCalendar,
                                     ) {
-                                        val rows = buildList<@Composable () -> Unit> {
-                                            if (pendingBxItems.isNotEmpty()) {
-                                                add {
-                                                    BasicComponent(
-                                                        title = tr("home.shortcut.reimburse", pendingBxItems.size),
-                                                        startAction = {
-                                                            ColoredSymbolBadge(iconAccounting, SettingsAccents.Green, sizeDp = 30, iconSizeDp = 16, cornerDp = 8)
-                                                        },
-                                                        endActions = {
-                                                            Text(
-                                                                Money.format(pendingBxTotal, baseCurrencyCode, hidden = amountsHidden),
-                                                                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                                                                color = SettingsAccents.Orange,
-                                                            )
-                                                        },
-                                                        onClick = onOpenReimbursement,
-                                                    )
-                                                }
-                                            }
-                                            if (preReceivables.isNotEmpty() || prePayables.isNotEmpty()) {
-                                                val preTotal = preReceivables.sumOf { it.amountCents } - prePayables.sumOf { it.amountCents }
-                                                add {
-                                                    BasicComponent(
-                                                        title = tr("home.shortcut.pre", preReceivables.size, prePayables.size),
-                                                        startAction = {
-                                                            ColoredSymbolBadge(iconDate, SettingsAccents.Orange, sizeDp = 30, iconSizeDp = 16, cornerDp = 8)
-                                                        },
-                                                        endActions = {
-                                                            Text(
-                                                                Money.format(preTotal, baseCurrencyCode, hidden = amountsHidden),
-                                                                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                                            )
-                                                        },
-                                                        onClick = onOpenReceivablePayable,
-                                                    )
-                                                }
-                                            }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            ColoredSymbolBadge(
+                                                icon = iconDate,
+                                                color = if (hasTodayRecords) MiuixTheme.colorScheme.tertiaryContainer else MiuixTheme.colorScheme.surfaceContainerHigh,
+                                                tint = if (hasTodayRecords) MiuixTheme.colorScheme.onTertiaryContainer else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                sizeDp = 34,
+                                                iconSizeDp = 18,
+                                                cornerDp = 10,
+                                            )
+                                            Spacer(Modifier.width(12.dp))
+                                            Text(
+                                                text = todayLabel,
+                                                style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
+                                                color = MiuixTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                text = tr("home.today_income_short"),
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = Money.format(todayIncome, baseCurrencyCode, hidden = amountsHidden),
+                                                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                                                color = incomeColor(),
+                                                maxLines = 1,
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                            Text(
+                                                text = tr("home.today_expense_short"),
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = Money.format(todayExpense, baseCurrencyCode, hidden = amountsHidden),
+                                                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                                                color = expenseColor(),
+                                                maxLines = 1,
+                                            )
                                         }
-                                        rows.forEach { row -> row() }
                                     }
                                 }
-                            }
 
-                            HomeModuleIds.DETAIL_LIST -> {
-                                if (accounts.isEmpty()) {
-                                    item(key = "home_empty_accounts") {
-                                        Card(modifier = Modifier.fillMaxWidth(), cornerRadius = AppCardRadius) {
-                                            Column(
-                                                modifier = Modifier.fillMaxWidth().padding(20.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                            ) {
-                                                ColoredSymbolBadge(
-                                                    icon = iconWallet,
-                                                    color = MiuixTheme.colorScheme.tertiaryContainer,
-                                                    tint = MiuixTheme.colorScheme.onTertiaryContainer,
-                                                    sizeDp = 44,
-                                                    iconSizeDp = 24,
-                                                    cornerDp = 12,
-                                                )
-                                                Text(
-                                                    text = tr("home.empty_accounts_title"),
-                                                    style = MiuixTheme.textStyles.headline2,
-                                                    color = MiuixTheme.colorScheme.onSurface,
-                                                )
-                                                Text(
-                                                    text = tr("home.empty_accounts_summary"),
-                                                    style = MiuixTheme.textStyles.body2,
-                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                                )
-                                                Spacer(Modifier.height(4.dp))
-                                                Button(
-                                                    onClick = onOpenBackup,
-                                                    colors = ButtonDefaults.buttonColorsPrimary(),
-                                                ) {
-                                                    Text(tr("home.go_import"), color = MiuixTheme.colorScheme.onPrimary)
-                                                }
-                                            }
-                                        }
+                                HomeModuleIds.QUICK_ENTRY -> if (homeConfig.showQuickEntry && homeConfig.quickEntries.isNotEmpty()) {
+                                    item(key = "home_quick_entry") {
+                                        HomeQuickEntryCard(
+                                            entries = homeConfig.quickEntries,
+                                            onSelect = openQuickEntry,
+                                            onOpenAll = { showAllQuickEntriesSheet = true },
+                                        )
                                     }
-                                } else if (recentDetails.isEmpty()) {
-                                    item(key = "home_empty_details") {
-                                        Card(modifier = Modifier.fillMaxWidth(), cornerRadius = AppCardRadius) {
-                                            Column(
-                                                modifier = Modifier.fillMaxWidth().padding(20.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                            ) {
-                                                ColoredSymbolBadge(
-                                                    icon = iconAccounting,
-                                                    color = MiuixTheme.colorScheme.tertiaryContainer,
-                                                    tint = MiuixTheme.colorScheme.onTertiaryContainer,
-                                                    sizeDp = 44,
-                                                    iconSizeDp = 24,
-                                                    cornerDp = 12,
-                                                )
-                                                Text(
-                                                    text = tr("home.empty_details_title"),
-                                                    style = MiuixTheme.textStyles.headline2,
-                                                    color = MiuixTheme.colorScheme.onSurface,
-                                                )
-                                                Text(
-                                                    text = tr("home.empty_details_summary"),
-                                                    style = MiuixTheme.textStyles.body2,
-                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                                )
-                                            }
-                                        }
+                                }
+
+                                HomeModuleIds.EXPENSE_CHART -> if (homeConfig.showExpenseChart) {
+                                    item(key = "home_expense_chart") {
+                                        HomeCategoryBreakdownCard(
+                                            title = tr("home.chart.month_expense_title"),
+                                            items = monthExpenseTop,
+                                            totalCents = monthSummary.expenseCents,
+                                            barColor = expenseColor(),
+                                            currencyCode = baseCurrencyCode,
+                                            amountsHidden = amountsHidden,
+                                            onClick = onOpenChart,
+                                        )
                                     }
-                                } else {
-                                    item(key = "home_recent_details") {
+                                }
+
+                                HomeModuleIds.INCOME_CHART -> if (homeConfig.showIncomeChart) {
+                                    item(key = "home_income_chart") {
+                                        HomeCategoryBreakdownCard(
+                                            title = tr("home.chart.month_income_title"),
+                                            items = monthIncomeTop,
+                                            totalCents = monthSummary.incomeCents,
+                                            barColor = incomeColor(),
+                                            currencyCode = baseCurrencyCode,
+                                            amountsHidden = amountsHidden,
+                                            onClick = onOpenChart,
+                                        )
+                                    }
+                                }
+
+                                HomeModuleIds.COMPARE_CHART -> if (homeConfig.showCompareChart) {
+                                    item(key = "home_compare_chart") {
+                                        HomeCompareChartCard(
+                                            expenseCents = monthSummary.expenseCents,
+                                            incomeCents = monthSummary.incomeCents,
+                                            currencyCode = baseCurrencyCode,
+                                            amountsHidden = amountsHidden,
+                                            onClick = onOpenChart,
+                                        )
+                                    }
+                                }
+
+                                HomeModuleIds.REPORT_SUMMARY -> if (homeConfig.showReportSummary) {
+                                    item(key = "home_report_summary") {
+                                        val elapsedDays = (((nowMs - monthRange.startMs) / 86_400_000L) + 1L).coerceAtLeast(1L)
+                                        HomeReportSummaryCard(
+                                            expenseCents = monthSummary.expenseCents,
+                                            incomeCents = monthSummary.incomeCents,
+                                            dailyAvgExpenseCents = monthSummary.expenseCents / elapsedDays,
+                                            recordCount = monthActiveDetails.size,
+                                            currencyCode = baseCurrencyCode,
+                                            amountsHidden = amountsHidden,
+                                            onClick = onOpenChart,
+                                        )
+                                    }
+                                }
+
+                                HomeModuleIds.BUDGET -> if (showBudgetFeature && homeConfig.showBudgetCard) {
+                                    item(key = "home_budget_card") {
                                         Column(modifier = Modifier.fillMaxWidth()) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -727,44 +613,226 @@ internal fun HomePage(
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 SmallTitle(
-                                                    text = tr("home.recent_details"),
+                                                    text = tr("home.quick.budget"),
                                                     insideMargin = SectionTitlePadding,
                                                 )
                                                 Text(
-                                                    text = tr("home.more_details"),
+                                                    text = tr("home.more_budget"),
                                                     style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
                                                     color = MiuixTheme.colorScheme.primary,
                                                     modifier = Modifier
-                                                        .clickable(onClick = onOpenDetailList)
+                                                        .clickable(onClick = onOpenBudgetList)
                                                         .padding(horizontal = 6.dp, vertical = 2.dp),
                                                 )
                                             }
-                                            Card(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                cornerRadius = AppCardRadius,
-                                                insideMargin = PaddingValues(0.dp),
-                                            ) {
-                                                recentDetails.forEach { item ->
-                                                    val isLinked = item.linkId > 0L && item.linkId in validLinkIds
-                                                    DetailListRow(
-                                                        detail = item,
-                                                        accountName = accountNames[item.accountId],
-                                                        account2Name = accountNames[item.account2Id],
-                                                        memberNames = memberNames,
-                                                        currencyCode = currencies[item.currencyId]?.code ?: baseCurrencyCode,
-                                                        amountsHidden = amountsHidden,
-                                                        dataDisplay = dataDisplay,
-                                                        isLinked = isLinked,
-                                                        showUnreconciledDot = dataDisplay.detailStyle.showCheckState && item.id !in reconciledIds,
-                                                        showDateInRow = true,
-                                                        onClick = {
-                                                            if (linkPriorityView && isLinked) {
-                                                                onOpenLink(item.linkId, item.id)
-                                                            } else {
-                                                                onEditDetail(item.id)
-                                                            }
-                                                        },
+                                            if (homeBudgets.isEmpty()) {
+                                                Card(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    cornerRadius = AppCardRadius,
+                                                    insideMargin = PaddingValues(0.dp),
+                                                    pressFeedbackType = PressFeedbackType.Sink,
+                                                    showIndication = true,
+                                                    onClick = onOpenBudgetList,
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 16.dp, vertical = 18.dp),
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        Text(
+                                                            text = tr("home.budget_empty"),
+                                                            style = MiuixTheme.textStyles.body2,
+                                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                            textAlign = TextAlign.Center,
+                                                        )
+                                                    }
+                                                }
+                                            } else {
+                                                Card(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    cornerRadius = AppCardRadius,
+                                                    insideMargin = PaddingValues(0.dp),
+                                                ) {
+                                                    homeBudgets.forEachIndexed { idx, bp ->
+                                                        BudgetProgressRow(
+                                                            progress = bp,
+                                                            baseCode = baseCurrencyCode,
+                                                            amountsHidden = amountsHidden,
+                                                            onClick = onOpenBudgetList,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HomeModuleIds.OTHER -> if (pendingBxItems.isNotEmpty() || preReceivables.isNotEmpty() || prePayables.isNotEmpty()) {
+                                    item(key = "home_summary_shortcuts") {
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            cornerRadius = AppCardRadius,
+                                            insideMargin = PaddingValues(0.dp),
+                                        ) {
+                                            val rows = buildList<@Composable () -> Unit> {
+                                                if (pendingBxItems.isNotEmpty()) {
+                                                    add {
+                                                        BasicComponent(
+                                                            title = tr("home.shortcut.reimburse", pendingBxItems.size),
+                                                            startAction = {
+                                                                ColoredSymbolBadge(iconAccounting, SettingsAccents.Green, sizeDp = 30, iconSizeDp = 16, cornerDp = 8)
+                                                            },
+                                                            endActions = {
+                                                                Text(
+                                                                    Money.format(pendingBxTotal, baseCurrencyCode, hidden = amountsHidden),
+                                                                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                                                                    color = SettingsAccents.Orange,
+                                                                )
+                                                            },
+                                                            onClick = onOpenReimbursement,
+                                                        )
+                                                    }
+                                                }
+                                                if (preReceivables.isNotEmpty() || prePayables.isNotEmpty()) {
+                                                    val preTotal = preReceivables.sumOf { it.amountCents } - prePayables.sumOf { it.amountCents }
+                                                    add {
+                                                        BasicComponent(
+                                                            title = tr("home.shortcut.pre", preReceivables.size, prePayables.size),
+                                                            startAction = {
+                                                                ColoredSymbolBadge(iconDate, SettingsAccents.Orange, sizeDp = 30, iconSizeDp = 16, cornerDp = 8)
+                                                            },
+                                                            endActions = {
+                                                                Text(
+                                                                    Money.format(preTotal, baseCurrencyCode, hidden = amountsHidden),
+                                                                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                                )
+                                                            },
+                                                            onClick = onOpenReceivablePayable,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            rows.forEach { row -> row() }
+                                        }
+                                    }
+                                }
+
+                                HomeModuleIds.DETAIL_LIST -> {
+                                    if (accounts.isEmpty()) {
+                                        item(key = "home_empty_accounts") {
+                                            Card(modifier = Modifier.fillMaxWidth(), cornerRadius = AppCardRadius) {
+                                                Column(
+                                                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    ColoredSymbolBadge(
+                                                        icon = iconWallet,
+                                                        color = MiuixTheme.colorScheme.tertiaryContainer,
+                                                        tint = MiuixTheme.colorScheme.onTertiaryContainer,
+                                                        sizeDp = 44,
+                                                        iconSizeDp = 24,
+                                                        cornerDp = 12,
                                                     )
+                                                    Text(
+                                                        text = tr("home.empty_accounts_title"),
+                                                        style = MiuixTheme.textStyles.headline2,
+                                                        color = MiuixTheme.colorScheme.onSurface,
+                                                    )
+                                                    Text(
+                                                        text = tr("home.empty_accounts_summary"),
+                                                        style = MiuixTheme.textStyles.body2,
+                                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                    )
+                                                    Spacer(Modifier.height(4.dp))
+                                                    Button(
+                                                        onClick = onOpenBackup,
+                                                        colors = ButtonDefaults.buttonColorsPrimary(),
+                                                    ) {
+                                                        Text(tr("home.go_import"), color = MiuixTheme.colorScheme.onPrimary)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else if (recentDetails.isEmpty()) {
+                                        item(key = "home_empty_details") {
+                                            Card(modifier = Modifier.fillMaxWidth(), cornerRadius = AppCardRadius) {
+                                                Column(
+                                                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    ColoredSymbolBadge(
+                                                        icon = iconAccounting,
+                                                        color = MiuixTheme.colorScheme.tertiaryContainer,
+                                                        tint = MiuixTheme.colorScheme.onTertiaryContainer,
+                                                        sizeDp = 44,
+                                                        iconSizeDp = 24,
+                                                        cornerDp = 12,
+                                                    )
+                                                    Text(
+                                                        text = tr("home.empty_details_title"),
+                                                        style = MiuixTheme.textStyles.headline2,
+                                                        color = MiuixTheme.colorScheme.onSurface,
+                                                    )
+                                                    Text(
+                                                        text = tr("home.empty_details_summary"),
+                                                        style = MiuixTheme.textStyles.body2,
+                                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        item(key = "home_recent_details") {
+                                            Column(modifier = Modifier.fillMaxWidth()) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    SmallTitle(
+                                                        text = tr("home.recent_details"),
+                                                        insideMargin = SectionTitlePadding,
+                                                    )
+                                                    Text(
+                                                        text = tr("home.more_details"),
+                                                        style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                                                        color = MiuixTheme.colorScheme.primary,
+                                                        modifier = Modifier
+                                                            .clickable(onClick = onOpenDetailList)
+                                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    )
+                                                }
+                                                Card(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    cornerRadius = AppCardRadius,
+                                                    insideMargin = PaddingValues(0.dp),
+                                                ) {
+                                                    recentDetails.forEach { item ->
+                                                        val isLinked = item.linkId > 0L && item.linkId in validLinkIds
+                                                        DetailListRow(
+                                                            detail = item,
+                                                            accountName = accountNames[item.accountId],
+                                                            account2Name = accountNames[item.account2Id],
+                                                            memberNames = memberNames,
+                                                            currencyCode = currencies[item.currencyId]?.code ?: baseCurrencyCode,
+                                                            amountsHidden = amountsHidden,
+                                                            dataDisplay = dataDisplay,
+                                                            isLinked = isLinked,
+                                                            showUnreconciledDot = dataDisplay.detailStyle.showCheckState && item.id !in reconciledIds,
+                                                            showDateInRow = true,
+                                                            onClick = {
+                                                                if (linkPriorityView && isLinked) {
+                                                                    onOpenLink(item.linkId, item.id)
+                                                                } else {
+                                                                    onEditDetail(item.id)
+                                                                }
+                                                            },
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -772,12 +840,37 @@ internal fun HomePage(
                                 }
                             }
                         }
-                    }
+                        }
                     }
                 }
             }
         }
+        HomeBookPopup(
+            show = showBookPopup,
+            books = books,
+            currentBookId = currentBookId,
+            pendingBookId = pendingBookId,
+            anchor = bookPopupAnchor,
+            backdrop = if (blurActive) pageBackdrop else null,
+            anchorContent = {
+                HomeBookPill(
+                    name = currentBookName,
+                    backdrop = if (blurActive) contentBackdrop else null,
+                )
+            },
+            onDismiss = { showBookPopup = false },
+            onSelect = confirmBookPick,
+        )
     }
+
+    HomeBookPickerSheet(
+        show = showBookSheet,
+        books = books,
+        currentBookId = currentBookId,
+        pendingBookId = pendingBookId,
+        onSelect = confirmBookPick,
+        onDismiss = { showBookSheet = false },
+    )
 
     TemplatePickerSheet(
         show = showTemplatePicker,

@@ -44,6 +44,7 @@ internal fun StarroadTopAppBar(
     title: String,
     subtitle: String = "",
     expandable: Boolean = true,
+    forceCompact: Boolean = false,
     glass: Boolean,
     pageBackground: Color,
     backdrop: Backdrop?,
@@ -54,7 +55,7 @@ internal fun StarroadTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val effectiveExpandable = expandable && !isMiuixWideWindow()
+    val effectiveExpandable = expandable && !forceCompact && !isMiuixWideWindow()
     val resolvedNavigationIcon: @Composable () -> Unit = if (LocalHideTopBarBack.current) {
         {}
     } else {
