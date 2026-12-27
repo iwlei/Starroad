@@ -309,6 +309,8 @@ internal fun StarroadApp(
         if (route !in backStack) backStack.add(route)
     }
     var settingsSearchExpanded by rememberSaveable { mutableStateOf(false) }
+    var moreSearchExpanded by rememberSaveable { mutableStateOf(false) }
+    var settingsRootFromFlattenedTab by rememberSaveable { mutableStateOf(false) }
     val pagerState = rememberPagerState(pageCount = { 4 })
     val pagerFlingBehavior = PagerDefaults.flingBehavior(
         pagerState,
@@ -332,6 +334,7 @@ internal fun StarroadApp(
             target == "template_list" -> pushRoute(StarroadRoute.TemplateList)
             target == "detail_search" -> pushRoute(StarroadRoute.DetailSearch)
             target == "custom_font" -> {
+                settingsRootFromFlattenedTab = false
                 pushRoute(StarroadRoute.SettingsRoot)
                 pushRoute(StarroadRoute.ThemeSettings)
                 pushRoute(StarroadRoute.CustomFont)
@@ -353,6 +356,18 @@ internal fun StarroadApp(
     }
 
     val wideLayout = isMiuixWideWindow()
+    fun openSettingsEntry(route: StarroadRoute) {
+        if (wideLayout && isSettingsDetailRoute(route)) {
+            Snapshot.withMutableSnapshot {
+                settingsPaneStack.clear()
+                settingsPaneStack.addAll(settingsRouteChain(route))
+            }
+            settingsRootFromFlattenedTab = true
+            pushRoute(StarroadRoute.SettingsRoot)
+        } else {
+            pushRoute(route)
+        }
+    }
     val windowWidthDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val expandedRail = windowWidthDp >= 1200.dp
     val useGlassBar = appearance.floatingNavBar && appearance.floatingNavBarStyle == 1 && blurActive
@@ -398,10 +413,39 @@ internal fun StarroadApp(
                     }
                     repeat(trailing.size) { backStack.removeLastOrNull() }
                 }
+            } else if (rootIdx < 0) {
+                var trailingStart = backStack.size
+                while (trailingStart > 0) {
+                    val route = backStack[trailingStart - 1] as? StarroadRoute ?: break
+                    if (!isSettingsDetailRoute(route)) break
+                    trailingStart--
+                }
+                if (trailingStart < backStack.size) {
+                    val typedTrailing = backStack
+                        .subList(trailingStart, backStack.size)
+                        .filterIsInstance<StarroadRoute>()
+                    val normalized = if (typedTrailing.first() in SETTINGS_SECONDARY_ROOTS) {
+                        typedTrailing
+                    } else {
+                        settingsRouteChain(typedTrailing.last())
+                    }
+                    Snapshot.withMutableSnapshot {
+                        settingsPaneStack.clear()
+                        settingsPaneStack.addAll(normalized.ifEmpty { listOf(StarroadRoute.BookData) })
+                        repeat(backStack.size - trailingStart) { backStack.removeLastOrNull() }
+                        if (StarroadRoute.SettingsRoot !in backStack) backStack.add(StarroadRoute.SettingsRoot)
+                    }
+                    settingsRootFromFlattenedTab = true
+                }
             }
         } else {
             if (backStack.lastOrNull() == StarroadRoute.SettingsRoot && !settingsSearchExpanded && settingsPaneStack.isNotEmpty()) {
-                settingsPaneStack.filterIsInstance<StarroadRoute>().forEach(::pushRoute)
+                val chain = settingsPaneStack.filterIsInstance<StarroadRoute>()
+                if (settingsRootFromFlattenedTab) {
+                    backStack.removeLastOrNull()
+                    settingsRootFromFlattenedTab = false
+                }
+                chain.forEach(::pushRoute)
             }
         }
     }
@@ -532,6 +576,7 @@ internal fun StarroadApp(
 
     fun selectTab(index: Int) {
         val target = index.coerceIn(0, 3)
+        moreSearchExpanded = false
         while (backStack.size > 1) backStack.removeLastOrNull()
         val token = ++tabGeneration
         selectedTab = target
@@ -551,6 +596,9 @@ internal fun StarroadApp(
     }
 
     val topRoute = backStack.lastOrNull() as? StarroadRoute
+    LaunchedEffect(topRoute) {
+        if (topRoute != StarroadRoute.Root && moreSearchExpanded) moreSearchExpanded = false
+    }
     val moreTabIndex = tabOrder.indexOf(3).coerceAtLeast(0)
     val railSelectedIndex = if (topRoute != null && topRoute != StarroadRoute.Root) {
         when {
@@ -723,7 +771,8 @@ internal fun StarroadApp(
                                 state = pagerState,
                                 beyondViewportPageCount = 0,
                                 overscrollEffect = null,
-                                userScrollEnabled = !navBarInteracting && pagerMode == PagerInterceptionMode.Native,
+                                userScrollEnabled = !navBarInteracting && !moreSearchExpanded &&
+                                    pagerMode == PagerInterceptionMode.Native,
                                 flingBehavior = pagerFlingBehavior,
                                 pageNestedScrollConnection = if (pagerMode == PagerInterceptionMode.CrossAxis) {
                                     PagerGestureNestedScrollConnection
@@ -736,7 +785,7 @@ internal fun StarroadApp(
                                         pagerState = pagerState,
                                         flingBehavior = pagerFlingBehavior,
                                         mode = pagerMode,
-                                        enabled = !navBarInteracting,
+                                        enabled = !navBarInteracting && !moreSearchExpanded,
                                     )
                                     .then(
                                         if (blurActive && !wideLayout) {
@@ -795,7 +844,10 @@ internal fun StarroadApp(
                                         onOpenTemplateList = { pushRoute(StarroadRoute.TemplateList) },
                                         onOpenCyclePlans = { pushRoute(StarroadRoute.CycleList) },
                                         onOpenRecycle = { pushRoute(StarroadRoute.RecycleBin) },
-                                        onOpenSettings = { pushRoute(StarroadRoute.SettingsRoot) },
+                                        onOpenSettings = {
+                                            settingsRootFromFlattenedTab = false
+                                            pushRoute(StarroadRoute.SettingsRoot)
+                                        },
                                         onOpenChart = {
                                             selectTab(tabOrder.indexOf(2).coerceAtLeast(0))
                                         },
@@ -932,15 +984,19 @@ internal fun StarroadApp(
                                     else -> MorePage(
                                         currentBookName = currentBook?.name ?: tr("common.default_book"),
                                         developerMode = developerMode,
-                                        showBudget = displaySettings.features.budget,
-                                        onOpenAutoAccounting = { pushRoute(StarroadRoute.AutoAccounting) },
+                                        features = displaySettings.features,
+                                        wideLayout = wideLayout,
+                                        searchExpanded = moreSearchExpanded,
+                                        onSearchExpandedChange = { moreSearchExpanded = it },
+                                        onOpenAutoAccounting = { openSettingsEntry(StarroadRoute.AutoAccounting) },
                                         onOpenCycle = { pushRoute(StarroadRoute.CycleList) },
                                         onOpenReimbursement = { pushRoute(StarroadRoute.Reimbursement) },
                                         onOpenReceivablePayable = { pushRoute(StarroadRoute.ReceivablePayable()) },
                                         onOpenBudget = { pushRoute(StarroadRoute.BudgetList) },
                                         onOpenTemplates = { pushRoute(StarroadRoute.TemplateList) },
-                                        onOpenBackup = { pushRoute(StarroadRoute.Backup) },
-                                        onOpenRoute = ::pushRoute,
+                                        onOpenBackup = { openSettingsEntry(StarroadRoute.Backup) },
+                                        onOpenRecycle = { openSettingsEntry(StarroadRoute.RecycleBin) },
+                                        onOpenRoute = ::openSettingsEntry,
                                         contentPadding = shellPadding,
                                     )
                                 }
@@ -1480,7 +1536,10 @@ internal fun StarroadApp(
                                 searchExpanded = settingsSearchExpanded,
                                 onSearchExpandedChange = { settingsSearchExpanded = it },
                                 deps = settingsDeps,
-                                onExitSettings = { backStack.removeLastOrNull() },
+                                onExitSettings = {
+                                    settingsRootFromFlattenedTab = false
+                                    backStack.removeLastOrNull()
+                                },
                                 onOpenBudgetList = { pushRoute(StarroadRoute.BudgetList) },
                                 railInset = railInset,
                                 contentPaneWidth = contentPaneWidth,

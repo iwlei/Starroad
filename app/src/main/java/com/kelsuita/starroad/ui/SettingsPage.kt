@@ -59,7 +59,6 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 /**
  * Shared settings directory used by the settings tab ([MorePage]), single-pane [SettingsPage]
  * and wide-screen dual-pane [TabletSettingsScreen] so grouping & visibility never diverge.
- * The recycle bin entry lives on the settings tab's data card, so it is not part of this list.
  */
 internal fun LazyListScope.settingsDirectoryItems(
     currentBookName: String,
@@ -132,6 +131,11 @@ internal fun LazyListScope.settingsDirectoryItems(
                     title = tr("settings.backup"),
                     selected = selectedRoot == StarroadRoute.Backup,
                     onClick = { onSelectRoot(StarroadRoute.Backup) },
+                )
+                SettingsEntryRow(
+                    title = tr("settings.recycle"),
+                    selected = selectedRoot == StarroadRoute.RecycleBin,
+                    onClick = { onSelectRoot(StarroadRoute.RecycleBin) },
                 )
             }
         }

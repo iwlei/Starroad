@@ -815,6 +815,17 @@ internal fun buildSettingsSearchIndex(
         ),
     )
 
+    // Recycle Bin
+    add(
+        SettingsSearchEntry(
+            key = "dir.recycle",
+            title = tr("settings.recycle"),
+            subtitle = rootTitle,
+            keywords = listOf("回收站", "已删除", "还原", "彻底删除", "recycle"),
+            route = StarroadRoute.RecycleBin,
+        ),
+    )
+
     // About & Credits
     add(
         SettingsSearchEntry(
