@@ -113,7 +113,7 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-private val LocalChartAnimatedKeys = staticCompositionLocalOf<MutableMap<String, Any>> { mutableMapOf() }
+internal val LocalChartAnimatedKeys = staticCompositionLocalOf<MutableMap<String, Any>> { mutableMapOf() }
 
 internal data class ChartDrillRequest(
     val title: String,
@@ -836,12 +836,16 @@ internal fun ChartPage(
         onSelectMonth = { year, month ->
             customRange = null
             periodMode = ChartPeriodMode.MONTH
-            anchorDate = LocalDate.of(year, month, 1)
+            anchorDate = if (year == today.year && month == today.monthValue) {
+                today
+            } else {
+                LocalDate.of(year, month, DatePeriods.clampMonthStart(monthStart))
+            }
         },
         onSelectYear = { year ->
             customRange = null
             periodMode = ChartPeriodMode.YEAR
-            anchorDate = LocalDate.of(year, 1, 1)
+            anchorDate = LocalDate.of(year, 1, DatePeriods.clampMonthStart(monthStart))
         },
         onSelectWeek = {
             customRange = null
@@ -1630,62 +1634,6 @@ private fun formatCompactChartAmount(cents: Long): String {
         absYuan >= 10000.0 -> String.format(java.util.Locale.US, "%s%.2fw", sign, absYuan / 10000.0)
         absYuan >= 1000.0 -> String.format(java.util.Locale.US, "%s%.2fk", sign, absYuan / 1000.0)
         else -> String.format(java.util.Locale.US, "%s%.2f", sign, absYuan)
-    }
-}
-
-@Composable
-internal fun ChartDimensionTabBar(
-    tabs: List<String>,
-    selectedIndex: Int,
-    accentColor: Color,
-    onSelect: (Int) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(42.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            tabs.forEachIndexed { idx, label ->
-                val selected = idx == selectedIndex
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable { onSelect(idx) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        style = MiuixTheme.textStyles.body2.copy(
-                            fontSize = 13.5.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        ),
-                        color = if (selected) accentColor else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (selected) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .width(20.dp)
-                                .height(2.5.dp)
-                                .clip(CircleShape)
-                                .background(accentColor),
-                        )
-                    }
-                }
-            }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(0.5.dp)
-                .background(MiuixTheme.colorScheme.surfaceContainerHighest),
-        )
     }
 }
 

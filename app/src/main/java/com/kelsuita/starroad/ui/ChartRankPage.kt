@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +31,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kelsuita.starroad.data.DisplaySettings
 import com.kelsuita.starroad.data.db.AccountEntity
 import com.kelsuita.starroad.data.db.BookEntity
@@ -96,6 +96,7 @@ internal fun ChartRankPage(
     val blurActive = LocalBlurActive.current
     val pageBackdrop = rememberLayerBackdrop(backgroundColor = pageBackground)
     val scrollController = rememberLazyScrollController()
+    val animatedChartKeys = remember { mutableMapOf<String, Any>() }
 
     val baseCode = currencies[currentBook?.currencyId ?: 0]?.code ?: "CNY"
     val features = displaySettings.features
@@ -140,7 +141,10 @@ internal fun ChartRankPage(
 
     val noTagLabel = tr("chart.bucket.no_tag")
     val noShopLabel = tr("chart.bucket.no_shop")
-    val defaultMemberLabel = tr("chart.bucket.default_member")
+    val defaultMemberFallback = tr("chart.bucket.default_member")
+    val defaultMemberLabel = remember(members, defaultMemberFallback) {
+        members.firstOrNull { it.isDefault != 0 }?.name ?: defaultMemberFallback
+    }
     val otherLabel = tr("chart.bucket.other")
 
     val breakdown = remember(
@@ -218,6 +222,7 @@ internal fun ChartRankPage(
         )
     }
 
+    CompositionLocalProvider(LocalChartAnimatedKeys provides animatedChartKeys) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = pageBackground,
@@ -294,11 +299,12 @@ internal fun ChartRankPage(
                                 insideMargin = PaddingValues(0.dp),
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
-                                    ChartDimensionTabBar(
+                                    ScrollableDimensionTabRow(
                                         tabs = availableDims.map { tr(it.labelKey) },
                                         selectedIndex = availableDims.indexOf(dimension).coerceAtLeast(0),
-                                        accentColor = accentColor,
                                         onSelect = { idx -> availableDims.getOrNull(idx)?.let { dimension = it } },
+                                        insideCard = true,
+                                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                                     )
                                     if (pieSlices.isEmpty()) {
                                         Box(
@@ -336,9 +342,13 @@ internal fun ChartRankPage(
                                                     )
                                                     Text(
                                                         text = Money.format(breakdown.visibleTotalCents, baseCode, hidden = amountsHidden),
-                                                        style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold),
+                                                        style = MiuixTheme.textStyles.body1.copy(
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            fontFeatureSettings = "tnum",
+                                                        ),
                                                         color = MiuixTheme.colorScheme.onSurface,
                                                         maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
                                                     )
                                                 }
                                             }
@@ -389,13 +399,16 @@ internal fun ChartRankPage(
                                                 Spacer(Modifier.width(8.dp))
                                                 Text(
                                                     text = String.format(java.util.Locale.US, "%.2f%%", pct),
-                                                    style = MiuixTheme.textStyles.footnote1,
+                                                    style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                                 )
                                                 Spacer(Modifier.width(10.dp))
                                                 Text(
                                                     text = Money.format(slice.amountCents, baseCode, hidden = amountsHidden),
-                                                    style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold),
+                                                    style = MiuixTheme.textStyles.body1.copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        fontFeatureSettings = "tnum",
+                                                    ),
                                                     color = MiuixTheme.colorScheme.onSurface,
                                                     maxLines = 1,
                                                 )
@@ -422,7 +435,7 @@ internal fun ChartRankPage(
                                                 }
                                                 Text(
                                                     text = tr("chart.rank.count", slice.count),
-                                                    style = MiuixTheme.textStyles.footnote2,
+                                                    style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
                                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                                 )
                                             }
@@ -496,12 +509,18 @@ internal fun ChartRankPage(
                                         ) {
                                             Text(
                                                 text = pt.label,
-                                                style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
+                                                style = MiuixTheme.textStyles.body1.copy(
+                                                    fontWeight = FontWeight.Medium,
+                                                    fontFeatureSettings = "tnum",
+                                                ),
                                                 color = MiuixTheme.colorScheme.onSurface,
                                             )
                                             Text(
                                                 text = Money.format(v, baseCode, hidden = amountsHidden),
-                                                style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold),
+                                                style = MiuixTheme.textStyles.body1.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontFeatureSettings = "tnum",
+                                                ),
                                                 color = when {
                                                     mode == ChartRankModes.EXPENSE_MONTHLY -> expenseColor()
                                                     mode == ChartRankModes.INCOME_MONTHLY -> incomeColor()
@@ -517,7 +536,7 @@ internal fun ChartRankPage(
                                                     Money.format(pt.incomeCents, baseCode, showSymbol = false, hidden = amountsHidden),
                                                     Money.format(pt.expenseCents, baseCode, showSymbol = false, hidden = amountsHidden),
                                                 ),
-                                                style = MiuixTheme.textStyles.footnote1,
+                                                style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                             )
                                         }
@@ -606,7 +625,10 @@ internal fun ChartRankPage(
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = g.date.format(dayFmt),
-                                                    style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
+                                                    style = MiuixTheme.textStyles.body1.copy(
+                                                        fontWeight = FontWeight.Medium,
+                                                        fontFeatureSettings = "tnum",
+                                                    ),
                                                     color = MiuixTheme.colorScheme.onSurface,
                                                 )
                                                 Text(
@@ -615,13 +637,16 @@ internal fun ChartRankPage(
                                                         Money.format(g.incomeCents, baseCode, showSymbol = false, hidden = amountsHidden),
                                                         Money.format(g.expenseCents, baseCode, showSymbol = false, hidden = amountsHidden),
                                                     ),
-                                                    style = MiuixTheme.textStyles.footnote1,
+                                                    style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                                 )
                                             }
                                             Text(
                                                 text = Money.format(bal, baseCode, hidden = amountsHidden),
-                                                style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold),
+                                                style = MiuixTheme.textStyles.body1.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontFeatureSettings = "tnum",
+                                                ),
                                                 color = if (bal < 0L) expenseColor() else accentColor,
                                             )
                                         }
@@ -633,6 +658,7 @@ internal fun ChartRankPage(
                 }
             }
         }
+    }
     }
 
     val pieCountOptions = remember { (5..10).toList() }
@@ -681,7 +707,10 @@ private fun DailyMetricCell(
         )
         Text(
             text = value,
-            style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold),
+            style = MiuixTheme.textStyles.body1.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+            ),
             color = color,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
