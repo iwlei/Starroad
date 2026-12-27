@@ -98,6 +98,7 @@ app/src/main/java/com/kelsuita/starroad/
 6. **安全区、单双栏与 Edge-to-Edge 沉浸**
    - 顶栏统一用 `StarroadTopAppBar`（内置 `horizontalCutoutPadding()`）；页面主内容用 `CenteredContentBox`；二级页底部留白用 `pageBottomPadding(innerPadding, extra)`，右下角 FAB 用 `Modifier.fabSafePadding()`。
    - `StarroadApp.kt` 的单双栏设置栈迁移必须以 `rememberSaveable` 的 `lastWideLayout` 判断真实布局变化，避免切换系统深色模式等配置重建时误将 `BookData` 压栈。
+   - 顶栏存在多个操作按钮时，对照 Miuix 0.9.5 官方 Demo `MainPageTopBarActions`：相邻操作之间加 `Spacer(Modifier.width(8.dp))`；玻璃态图标 28dp，非玻璃态图标 24dp（如账户页搜索与「更多」）。
 
 7. **返回键与预测性返回**
    - 页面内返回拦截一律使用 `AppBackHandler(enabled) { ... }`（底层 `NavigationBackHandler`），**禁止**混用旧版 `androidx.activity.compose.BackHandler`。
@@ -166,7 +167,7 @@ $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 ## 5. Git 提交与推送规范
 
 1. **原子化提交（强制）**：每个独立改动（单个功能、单个修复或单个重构点）必须分开单独 commit，禁止将多个不相关或可拆分的改动打包进同一个大 commit。
-2. **双仓库同步推送**：每次提交后同时推送到 GitHub (`origin`) 与 Gitee (`gitee`)。GitHub 需要本地代理 `http://127.0.0.1:7897`，Gitee 直连：
+2. **默认仅本地提交，不推远端**：除非用户明确要求推送，否则只做本地 `git commit`，不要推送到 GitHub (`origin`) 或 Gitee (`gitee`)。用户明确要求推送时，再同步推送双远端：GitHub 需要本地代理 `http://127.0.0.1:7897`，Gitee 直连：
 
 ```powershell
 $env:HTTPS_PROXY='http://127.0.0.1:7897'
