@@ -8,11 +8,13 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import com.kelsuita.starroad.MainActivity
 import com.kelsuita.starroad.R
@@ -23,12 +25,14 @@ import com.kelsuita.starroad.data.tr
 import com.kelsuita.starroad.domain.BalanceCalculator
 import com.kelsuita.starroad.domain.BudgetEngine
 import com.kelsuita.starroad.domain.BudgetFilterSpec
+import com.kelsuita.starroad.domain.CreditRecommendationEngine
 import com.kelsuita.starroad.domain.HomeMetric
 import com.kelsuita.starroad.domain.HomeSummaryCalculator
 import com.kelsuita.starroad.domain.Money
 import com.kelsuita.starroad.domain.NetAssetsCalculator
 import com.kelsuita.starroad.domain.ReimbursementEngine
 import com.kelsuita.starroad.sync.ReminderNotifications
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,9 +43,9 @@ import kotlinx.coroutines.withContext
  * Kept completely separate from Tally-ported rule engine files so upstream rule sync stays conflict-free.
  *
  * Foreground notification mirrors Xiaoxing's persistent auto-accounting bar:
- * - Displays up to 2 configurable live metrics (expense/income/balance/budget/net-assets/account balance).
- * - Tapping the notification body toggles auto-accounting pause/resume (configurable to open app).
- * - Provides quick actions: Pause/Resume, Template, and Quick Record.
+ * - Configurable book scope, up to 2 data slots (statistics / account balance / credit recommendation / none).
+ * - Optional left icon and quick action buttons (record / template) with configurable click behavior.
+ * - Tapping the notification body or left icon toggles pause/resume or opens the app.
  */
 object AutoKeepAliveHelper {
     private const val CHANNEL_ID = "starroad_auto_keepalive"
@@ -78,9 +82,15 @@ object AutoKeepAliveHelper {
         }
         val db = StarroadDatabase.getInstance(context)
         val books = db.bookDao().getActive()
-        val currentBookId = db.appConfigDao().get(DatabaseSeeder.KEY_CURRENT_BOOK_ID)?.toLongOrNull()
+        val appCurrentBookId = db.appConfigDao().get(DatabaseSeeder.KEY_CURRENT_BOOK_ID)?.toLongOrNull()
             ?: books.firstOrNull()?.id
             ?: 1L
+        val preferredBookId = AutoTrackConfig.keepAliveNotifBookId(context)
+        val currentBookId = if (preferredBookId > 0L && books.any { it.id == preferredBookId }) {
+            preferredBookId
+        } else {
+            appCurrentBookId
+        }
         val currentBook = books.firstOrNull { it.id == currentBookId } ?: books.firstOrNull()
         val currencies = db.currencyDao().getAll().associateBy { it.id.toInt() }
         val baseCurrencyId = currentBook?.currencyId ?: 0
@@ -121,8 +131,19 @@ object AutoKeepAliveHelper {
             )
         }
 
+        val creditRecommendation = CreditRecommendationEngine.recommend(accounts, LocalDate.now())
+
         fun resolveSlot(slot: Int): String? {
             if (slot == AutoTrackConfig.NOTIFY_SLOT_NONE) return null
+            if (slot == AutoTrackConfig.NOTIFY_SLOT_CREDIT_RECOMMEND) {
+                val recommendation = creditRecommendation
+                    ?: return tr("auto.keepalive_slot_credit_empty")
+                return tr(
+                    "auto.keepalive_slot_credit_value",
+                    recommendation.account.name,
+                    recommendation.interestFreeDays,
+                )
+            }
             if (slot <= -AutoTrackConfig.NOTIFY_SLOT_ACCOUNT_OFFSET) {
                 val accId = (-slot - AutoTrackConfig.NOTIFY_SLOT_ACCOUNT_OFFSET).toLong()
                 val acc = accounts.firstOrNull { it.id == accId } ?: return null
@@ -189,28 +210,53 @@ object AutoKeepAliveHelper {
                 )
             }
             val clickAction = AutoTrackConfig.keepAliveNotifClickAction(service)
-            val contentPi = if (clickAction == AutoTrackConfig.NOTIFY_CLICK_TOGGLE_PAUSE) {
-                togglePausePi
-            } else {
-                routeIntent(null, 4109)
-            }
+            val tapTogglesPause = clickAction == AutoTrackConfig.NOTIFY_CLICK_TAP_TOGGLE_ICON_OPEN
+            val iconTogglesPause = clickAction == AutoTrackConfig.NOTIFY_CLICK_TAP_OPEN_ICON_TOGGLE
+            val openAppPi = routeIntent(null, 4109)
+            val contentPi = if (tapTogglesPause) togglePausePi else openAppPi
+            val leftIconPi = if (iconTogglesPause) togglePausePi else openAppPi
             val title = if (isPaused) {
                 tr("auto.keepalive_paused_title", dataLine)
             } else {
                 dataLine
             }
             val body = when {
-                isPaused && clickAction == AutoTrackConfig.NOTIFY_CLICK_TOGGLE_PAUSE ->
+                isPaused && tapTogglesPause ->
                     tr("auto.keepalive_paused_body_toggle")
                 isPaused ->
                     tr("auto.keepalive_paused_body_open")
-                clickAction == AutoTrackConfig.NOTIFY_CLICK_TOGGLE_PAUSE ->
+                tapTogglesPause ->
                     tr("auto.keepalive_active_body_toggle")
                 else ->
                     tr("auto.keepalive_active_body_open")
             }
 
-            val notification = NotificationCompat.Builder(service, CHANNEL_ID)
+            val nightMode = (service.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+            val showLeftIcon = AutoTrackConfig.isKeepAliveShowLeftIcon(service)
+            val contentViews = RemoteViews(service.packageName, R.layout.notification_keepalive).apply {
+                setTextViewText(R.id.keepalive_title, title)
+                setTextViewText(R.id.keepalive_text, body)
+                setTextColor(
+                    R.id.keepalive_title,
+                    if (nightMode) 0xFFFFFFFF.toInt() else 0xFF000000.toInt(),
+                )
+                setTextColor(
+                    R.id.keepalive_text,
+                    if (nightMode) 0xB3FFFFFF.toInt() else 0x99000000.toInt(),
+                )
+                setOnClickPendingIntent(R.id.keepalive_root, contentPi)
+                setOnClickPendingIntent(R.id.keepalive_title, contentPi)
+                setOnClickPendingIntent(R.id.keepalive_text, contentPi)
+                if (showLeftIcon) {
+                    setViewVisibility(R.id.keepalive_icon, View.VISIBLE)
+                    setOnClickPendingIntent(R.id.keepalive_icon, leftIconPi)
+                } else {
+                    setViewVisibility(R.id.keepalive_icon, View.GONE)
+                }
+            }
+
+            val builder = NotificationCompat.Builder(service, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_starroad)
                 .setContentTitle(title)
                 .setContentText(body)
@@ -219,22 +265,28 @@ object AutoKeepAliveHelper {
                 .setOnlyAlertOnce(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setContentIntent(contentPi)
+                .setCustomContentView(contentViews)
+                .setCustomBigContentView(contentViews)
                 .addAction(
                     0,
                     tr(if (isPaused) "auto.keepalive_action_resume" else "auto.keepalive_action_pause"),
                     togglePausePi,
                 )
-                .addAction(
+            if (AutoTrackConfig.isKeepAliveShowTemplateButton(service)) {
+                builder.addAction(
                     0,
                     tr("notify.quick_bar_action_template"),
                     routeIntent("template_list", 4111),
                 )
-                .addAction(
+            }
+            if (AutoTrackConfig.isKeepAliveShowRecordButton(service)) {
+                builder.addAction(
                     0,
                     tr("notify.quick_bar_action_record"),
                     routeIntent("detail_create", 4112),
                 )
-                .build()
+            }
+            val notification = builder.build()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 service.startForeground(
                     NOTIFICATION_ID,

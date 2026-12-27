@@ -21,12 +21,44 @@ object AutoTrackConfig {
     private const val KEY_KEEPALIVE_SLOT1 = "auto_keepalive_slot1"
     private const val KEY_KEEPALIVE_SLOT2 = "auto_keepalive_slot2"
     private const val KEY_KEEPALIVE_CLICK_ACTION = "auto_keepalive_click_action"
+    private const val KEY_KEEPALIVE_CLICK_ACTION_V2 = "auto_keepalive_click_action_v2"
     private const val KEY_KEEPALIVE_PIXEL = "auto_keepalive_pixel"
+    private const val KEY_KEEPALIVE_SHOW_RECORD = "auto_keepalive_show_record"
+    private const val KEY_KEEPALIVE_SHOW_TEMPLATE = "auto_keepalive_show_template"
+    private const val KEY_KEEPALIVE_SHOW_LEFT_ICON = "auto_keepalive_show_left_icon"
+    private const val KEY_KEEPALIVE_BOOK_ID = "auto_keepalive_book_id"
 
+    /** Slot hidden. */
     const val NOTIFY_SLOT_NONE = -1
+
+    /** Slot shows today's recommended credit account (longest interest-free period). */
+    const val NOTIFY_SLOT_CREDIT_RECOMMEND = -2
     const val NOTIFY_SLOT_ACCOUNT_OFFSET = 100
-    const val NOTIFY_CLICK_TOGGLE_PAUSE = 0
-    const val NOTIFY_CLICK_OPEN_APP = 1
+
+    /** Slot content categories used by the two-level settings dropdowns. */
+    const val NOTIFY_SLOT_TYPE_STATS = 0
+    const val NOTIFY_SLOT_TYPE_ACCOUNT = 1
+    const val NOTIFY_SLOT_TYPE_CREDIT = 2
+    const val NOTIFY_SLOT_TYPE_NONE = 3
+
+    fun keepAliveSlotType(slot: Int): Int = when {
+        slot == NOTIFY_SLOT_NONE -> NOTIFY_SLOT_TYPE_NONE
+        slot == NOTIFY_SLOT_CREDIT_RECOMMEND -> NOTIFY_SLOT_TYPE_CREDIT
+        slot <= -NOTIFY_SLOT_ACCOUNT_OFFSET -> NOTIFY_SLOT_TYPE_ACCOUNT
+        else -> NOTIFY_SLOT_TYPE_STATS
+    }
+
+    /** Keep-alive notification follows the app's current book. */
+    const val NOTIFY_BOOK_CURRENT = -1L
+
+    /** Click notification body to open app, click left icon to pause/resume auto-accounting. */
+    const val NOTIFY_CLICK_TAP_OPEN_ICON_TOGGLE = 0
+
+    /** Click notification body to pause/resume auto-accounting, click left icon to open app. */
+    const val NOTIFY_CLICK_TAP_TOGGLE_ICON_OPEN = 1
+
+    /** Any click opens the app. */
+    const val NOTIFY_CLICK_TAP_OPEN_ONLY = 2
     private const val KEY_AUTO_CHANNEL_TAG = "auto_channel_tag"
     private const val KEY_DEFAULT_ACCOUNT_ID = "auto_default_account_id"
     private const val KEY_DEFAULT_EXPENSE_SMALL_ID = "auto_default_expense_small_id"
@@ -82,10 +114,59 @@ object AutoTrackConfig {
         StarroadAccessibilityService.refreshRunningInstance()
     }
 
-    fun keepAliveNotifClickAction(ctx: Context): Int =
-        prefs(ctx).getInt(KEY_KEEPALIVE_CLICK_ACTION, NOTIFY_CLICK_TOGGLE_PAUSE)
+    fun keepAliveNotifClickAction(ctx: Context): Int {
+        val p = prefs(ctx)
+        if (!p.getBoolean(KEY_KEEPALIVE_CLICK_ACTION_V2, false)) {
+            val legacyKeyPresent = p.contains(KEY_KEEPALIVE_CLICK_ACTION)
+            val migrated = if (!legacyKeyPresent) {
+                NOTIFY_CLICK_TAP_TOGGLE_ICON_OPEN
+            } else {
+                when (p.getInt(KEY_KEEPALIVE_CLICK_ACTION, 0)) {
+                    0 -> NOTIFY_CLICK_TAP_TOGGLE_ICON_OPEN
+                    1 -> NOTIFY_CLICK_TAP_OPEN_ONLY
+                    else -> NOTIFY_CLICK_TAP_TOGGLE_ICON_OPEN
+                }
+            }
+            p.edit {
+                putInt(KEY_KEEPALIVE_CLICK_ACTION, migrated)
+                putBoolean(KEY_KEEPALIVE_CLICK_ACTION_V2, true)
+            }
+            return migrated
+        }
+        return p.getInt(KEY_KEEPALIVE_CLICK_ACTION, NOTIFY_CLICK_TAP_TOGGLE_ICON_OPEN)
+            .coerceIn(NOTIFY_CLICK_TAP_OPEN_ICON_TOGGLE, NOTIFY_CLICK_TAP_OPEN_ONLY)
+    }
+
     fun setKeepAliveNotifClickAction(ctx: Context, action: Int) {
-        prefs(ctx).edit { putInt(KEY_KEEPALIVE_CLICK_ACTION, action.coerceIn(0, 1)) }
+        prefs(ctx).edit {
+            putInt(KEY_KEEPALIVE_CLICK_ACTION, action.coerceIn(NOTIFY_CLICK_TAP_OPEN_ICON_TOGGLE, NOTIFY_CLICK_TAP_OPEN_ONLY))
+            putBoolean(KEY_KEEPALIVE_CLICK_ACTION_V2, true)
+        }
+        StarroadAccessibilityService.refreshRunningInstance()
+    }
+
+    fun isKeepAliveShowRecordButton(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_KEEPALIVE_SHOW_RECORD, true)
+    fun setKeepAliveShowRecordButton(ctx: Context, v: Boolean) {
+        prefs(ctx).edit { putBoolean(KEY_KEEPALIVE_SHOW_RECORD, v) }
+        StarroadAccessibilityService.refreshRunningInstance()
+    }
+
+    fun isKeepAliveShowTemplateButton(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_KEEPALIVE_SHOW_TEMPLATE, true)
+    fun setKeepAliveShowTemplateButton(ctx: Context, v: Boolean) {
+        prefs(ctx).edit { putBoolean(KEY_KEEPALIVE_SHOW_TEMPLATE, v) }
+        StarroadAccessibilityService.refreshRunningInstance()
+    }
+
+    fun isKeepAliveShowLeftIcon(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_KEEPALIVE_SHOW_LEFT_ICON, true)
+    fun setKeepAliveShowLeftIcon(ctx: Context, v: Boolean) {
+        prefs(ctx).edit { putBoolean(KEY_KEEPALIVE_SHOW_LEFT_ICON, v) }
+        StarroadAccessibilityService.refreshRunningInstance()
+    }
+
+    /** Book shown by the keep-alive notification; [NOTIFY_BOOK_CURRENT] follows the app's current book. */
+    fun keepAliveNotifBookId(ctx: Context): Long = prefs(ctx).getLong(KEY_KEEPALIVE_BOOK_ID, NOTIFY_BOOK_CURRENT)
+    fun setKeepAliveNotifBookId(ctx: Context, bookId: Long) {
+        prefs(ctx).edit { putLong(KEY_KEEPALIVE_BOOK_ID, bookId) }
         StarroadAccessibilityService.refreshRunningInstance()
     }
 

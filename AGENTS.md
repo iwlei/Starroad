@@ -40,7 +40,7 @@ app/src/main/java/com/kelsuita/starroad/
 ├── sync/                         # 万事达汇率自动更新、中国法定节假日更新、本地/WebDAV 备份、LCH 导入（严格对齐小星标准输出规范）、提醒调度
 ├── auto/                         # 自动记账模块（Tally 规则内核 + 独立隔离增强层）
 │   ├── StarroadAccessibilityService.kt  # 无障碍监听 + 防饥饿防抖 + 5 层去重（服务名「星程 · 自动记账」）
-│   ├── AutoKeepAliveHelper.kt    # 独立保活层：前台保活通知（2 项可配实时指标 + 点击暂停/开启 + 3 快捷按钮）+ 1×1 透明视图（默认关闭）+ 动态 serviceInfo.packageNames
+│   ├── AutoKeepAliveHelper.kt    # 独立保活层：前台保活通知（自定义 RemoteViews + 左侧图标/记一笔/模板开关 + 账本范围 + 数据一/二四种内容 + 点击通知三种操作）+ 1×1 透明视图（默认关闭）+ 动态 serviceInfo.packageNames
 │   ├── AutoMemoryStore.kt        # 独立记忆映射层：账本/分类/账户/商家/成员/标签/历史备注，分类映射双向同步 BGE 向量库
 │   ├── AutoTransferEnhancer.kt   # 独立转账/还款双账户识别增强器（不侵入 Tally 兜底解析器）
 │   ├── AutoOverlayHost.kt        # WindowManager ComposeView 悬浮 BottomSheet（绕过 ColorOS BAL）
@@ -156,7 +156,7 @@ app/src/main/java/com/kelsuita/starroad/
      - 关于页语言卡片下方放置 HyperCeiler 风格作者卡（`Kelsuita` + `drawable-nodpi/avatar_kelsuita.jpg`），同卡片内不分割追加「贡献者」入口（`StarroadRoute.Contributors`，归 `About` 子路由）；贡献者页包含 `jyfyge`（`drawable-nodpi/avatar_jyfyge.jpg`）与主页链接。该改动已同步至星愿 `Miuix_0.9.5` 分支。
 
 9. **自动记账、汇率、图表交互与跨应用数据约定**
-   - 自动记账新增能力（`AutoKeepAliveHelper`、`AutoMemoryStore`、`AutoTransferEnhancer`）必须保持独立文件隔离，不破坏 Tally 规则 JSON `version = 1` 协议；保活通知与 1×1 透明视图均默认关闭。保活常驻通知与普通快捷记账通知（`QuickRecordNotification`）相互独立，开启后支持展示 2 项可配实时指标（常用收支/预算/资产指标或指定账户余额），默认点击通知本体可暂停/恢复自动记账（可改为打开应用），并提供 `暂停/开启`、`模板`、`记一笔` 3 个快捷操作，数据变更与跨日时自动刷新。
+   - 自动记账新增能力（`AutoKeepAliveHelper`、`AutoMemoryStore`、`AutoTransferEnhancer`）必须保持独立文件隔离，不破坏 Tally 规则 JSON `version = 1` 协议；保活通知与 1×1 透明视图均默认关闭。保活常驻通知与普通快捷记账通知（`QuickRecordNotification`）相互独立，开启后使用自定义 `RemoteViews` 布局（`res/layout/notification_keepalive.xml`）展示左侧图标与实时数据，支持：`显示记一笔按钮`、`显示模板按钮`、`显示左侧图标` 开关；`账本`（当前账本或指定账本）；`数据一` / `数据二` 四选一（`显示统计数据` 可再选 13 项指标、`显示账户余额` 可再选账户、`今日支付推荐（免息最长的信用账户）` 由 `CreditRecommendationEngine` 计算、`不显示`）；`点击通知操作` 三选一（点通知打开应用 + 点左侧图标暂停/恢复、点通知暂停/恢复 + 点左侧图标打开应用、仅打开应用，旧配置自动迁移）。通知始终保留 `暂停/开启` 快捷操作，数据变更与跨日时自动刷新。
    - 无障碍服务标签由 `res/values/auto_strings.xml` 的 `starroad_a11y_label` 控制（当前为 `星程 · 自动记账`），在 `AndroidManifest.xml` 中引用。
    - 悬浮记账窗必须走 `AutoOverlayHost`（绕过 ColorOS BAL），且 `AutoConfirmActivity` 金额格式化必须使用 `Locale.ROOT` 防止逗号小数 Locale 放大 100 倍；重复账单编辑态隐藏「存为草稿」按钮。
    - 图表首页的 `PieChart` / `LineChart` 必须 `setTouchEnabled(false)`，避免拦截外层卡片点击跳转 `ChartRankPage`；封面图自定义图片遮罩统一采用浅色 `#26000000` / 深色 `#55000000` 均匀暗罩；图表数值统一两位小数。

@@ -71,6 +71,7 @@ import com.kelsuita.starroad.data.db.CategorySmallEntity
 import com.kelsuita.starroad.data.db.ShopEntity
 import com.kelsuita.starroad.data.db.StarroadDatabase
 import com.kelsuita.starroad.data.tr
+import com.kelsuita.starroad.domain.HomeMetric
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -128,6 +129,10 @@ internal fun AutoAccountingPage(
     var keepAliveSlot1 by remember { mutableIntStateOf(AutoTrackConfig.keepAliveNotifSlot1(context)) }
     var keepAliveSlot2 by remember { mutableIntStateOf(AutoTrackConfig.keepAliveNotifSlot2(context)) }
     var keepAliveClickAction by remember { mutableIntStateOf(AutoTrackConfig.keepAliveNotifClickAction(context)) }
+    var keepAliveShowRecord by remember { mutableStateOf(AutoTrackConfig.isKeepAliveShowRecordButton(context)) }
+    var keepAliveShowTemplate by remember { mutableStateOf(AutoTrackConfig.isKeepAliveShowTemplateButton(context)) }
+    var keepAliveShowLeftIcon by remember { mutableStateOf(AutoTrackConfig.isKeepAliveShowLeftIcon(context)) }
+    var keepAliveBookId by remember { mutableLongStateOf(AutoTrackConfig.keepAliveNotifBookId(context)) }
     var keepAlivePixel by remember { mutableStateOf(AutoTrackConfig.isKeepAlivePixelEnabled(context)) }
     var autoChannelTag by remember { mutableStateOf(AutoTrackConfig.isAutoChannelTagEnabled(context)) }
     var defaultAccountId by remember { mutableLongStateOf(AutoTrackConfig.defaultAccountId(context)) }
@@ -323,59 +328,85 @@ internal fun AutoAccountingPage(
                                     },
                                 )
                                 MiuixExpandableContent(expanded = keepAliveNotif) {
-                                    val notifMetricChoices = remember(activeAccounts, com.kelsuita.starroad.data.Languages.current) {
+                                    SwitchPreference(
+                                        title = tr("auto.keepalive_show_record"),
+                                        checked = keepAliveShowRecord,
+                                        onCheckedChange = {
+                                            AutoTrackConfig.setKeepAliveShowRecordButton(context, it)
+                                            keepAliveShowRecord = it
+                                        },
+                                    )
+                                    SwitchPreference(
+                                        title = tr("auto.keepalive_show_template"),
+                                        checked = keepAliveShowTemplate,
+                                        onCheckedChange = {
+                                            AutoTrackConfig.setKeepAliveShowTemplateButton(context, it)
+                                            keepAliveShowTemplate = it
+                                        },
+                                    )
+                                    SwitchPreference(
+                                        title = tr("auto.keepalive_show_left_icon"),
+                                        summary = tr("auto.keepalive_show_left_icon_summary"),
+                                        checked = keepAliveShowLeftIcon,
+                                        onCheckedChange = {
+                                            AutoTrackConfig.setKeepAliveShowLeftIcon(context, it)
+                                            keepAliveShowLeftIcon = it
+                                        },
+                                    )
+                                    val keepAliveBooks = remember(books) { books.filter { it.isDeleted == 0 } }
+                                    val keepAliveBookChoices = remember(keepAliveBooks, com.kelsuita.starroad.data.Languages.current) {
                                         buildList {
-                                            add(AutoTrackConfig.NOTIFY_SLOT_NONE to tr("auto.keepalive_slot_none"))
-                                            listOf(
-                                                com.kelsuita.starroad.domain.HomeMetric.MONTH_EXPENSE,
-                                                com.kelsuita.starroad.domain.HomeMetric.MONTH_INCOME,
-                                                com.kelsuita.starroad.domain.HomeMetric.MONTH_BALANCE,
-                                                com.kelsuita.starroad.domain.HomeMetric.TODAY_EXPENSE,
-                                                com.kelsuita.starroad.domain.HomeMetric.TODAY_INCOME,
-                                                com.kelsuita.starroad.domain.HomeMetric.TODAY_BALANCE,
-                                                com.kelsuita.starroad.domain.HomeMetric.WEEK_EXPENSE,
-                                                com.kelsuita.starroad.domain.HomeMetric.YEAR_EXPENSE,
-                                                com.kelsuita.starroad.domain.HomeMetric.REMAINING_BUDGET,
-                                                com.kelsuita.starroad.domain.HomeMetric.REMAINING_DAILY_BUDGET,
-                                                com.kelsuita.starroad.domain.HomeMetric.NET_ASSETS,
-                                                com.kelsuita.starroad.domain.HomeMetric.TOTAL_ASSETS,
-                                                com.kelsuita.starroad.domain.HomeMetric.TOTAL_LIABILITIES,
-                                            ).forEach { m -> add(m.id to tr(m.labelKey)) }
-                                            activeAccounts.filter { it.isDeleted == 0 }.forEach { acc ->
-                                                add(-(acc.id.toInt() + AutoTrackConfig.NOTIFY_SLOT_ACCOUNT_OFFSET) to tr("auto.keepalive_slot_account", acc.name))
-                                            }
+                                            add(AutoTrackConfig.NOTIFY_BOOK_CURRENT to tr("auto.keepalive_book_current"))
+                                            keepAliveBooks.forEach { add(it.id to it.name) }
                                         }
                                     }
-                                    val notifSlotLabels = remember(notifMetricChoices) { notifMetricChoices.map { it.second } }
-                                    val slot1Idx = notifMetricChoices.indexOfFirst { it.first == keepAliveSlot1 }.coerceAtLeast(0)
-                                    val slot2Idx = notifMetricChoices.indexOfFirst { it.first == keepAliveSlot2 }.coerceAtLeast(0)
                                     AppDropdownPreference(
-                                        title = tr("auto.keepalive_slot1"),
-                                        items = notifSlotLabels,
-                                        selectedIndex = slot1Idx,
+                                        title = tr("auto.keepalive_book"),
+                                        summary = tr("auto.keepalive_book_summary"),
+                                        items = keepAliveBookChoices.map { it.second },
+                                        selectedIndex = keepAliveBookChoices
+                                            .indexOfFirst { it.first == keepAliveBookId }
+                                            .coerceAtLeast(0),
                                         onSelectedIndexChange = { idx ->
-                                            val chosen = notifMetricChoices.getOrNull(idx)?.first ?: AutoTrackConfig.NOTIFY_SLOT_NONE
+                                            val chosen = keepAliveBookChoices.getOrNull(idx)?.first
+                                                ?: AutoTrackConfig.NOTIFY_BOOK_CURRENT
+                                            keepAliveBookId = chosen
+                                            AutoTrackConfig.setKeepAliveNotifBookId(context, chosen)
+                                        },
+                                    )
+                                    val visibleNotifAccounts = remember(activeAccounts) {
+                                        activeAccounts.filter { it.isDeleted == 0 }
+                                    }
+                                    KeepAliveSlotPreference(
+                                        title = tr("auto.keepalive_slot1"),
+                                        slot = keepAliveSlot1,
+                                        accounts = visibleNotifAccounts,
+                                        onSlotChange = { chosen ->
                                             keepAliveSlot1 = chosen
                                             AutoTrackConfig.setKeepAliveNotifSlot1(context, chosen)
                                         },
+                                        onShowNotice = onShowNotice,
                                     )
-                                    AppDropdownPreference(
+                                    KeepAliveSlotPreference(
                                         title = tr("auto.keepalive_slot2"),
-                                        items = notifSlotLabels,
-                                        selectedIndex = slot2Idx,
-                                        onSelectedIndexChange = { idx ->
-                                            val chosen = notifMetricChoices.getOrNull(idx)?.first ?: AutoTrackConfig.NOTIFY_SLOT_NONE
+                                        slot = keepAliveSlot2,
+                                        accounts = visibleNotifAccounts,
+                                        onSlotChange = { chosen ->
                                             keepAliveSlot2 = chosen
                                             AutoTrackConfig.setKeepAliveNotifSlot2(context, chosen)
                                         },
+                                        onShowNotice = onShowNotice,
+                                    )
+                                    val clickActionLabels = listOf(
+                                        tr("auto.keepalive_click_tap_open_icon_toggle"),
+                                        tr("auto.keepalive_click_tap_toggle_icon_open"),
+                                        tr("auto.keepalive_click_open_only"),
                                     )
                                     AppDropdownPreference(
                                         title = tr("auto.keepalive_click_action"),
-                                        items = listOf(
-                                            tr("auto.keepalive_click_toggle_pause"),
-                                            tr("auto.keepalive_click_open_app"),
-                                        ),
-                                        selectedIndex = keepAliveClickAction.coerceIn(0, 1),
+                                        items = clickActionLabels,
+                                        selectedIndex = keepAliveClickAction
+                                            .coerceIn(0, AutoTrackConfig.NOTIFY_CLICK_TAP_OPEN_ONLY),
                                         onSelectedIndexChange = { idx ->
                                             keepAliveClickAction = idx
                                             AutoTrackConfig.setKeepAliveNotifClickAction(context, idx)
@@ -1571,6 +1602,94 @@ private fun AutoSavedDetailsSheet(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+private val KEEP_ALIVE_METRICS = listOf(
+    HomeMetric.REMAINING_BUDGET,
+    HomeMetric.TODAY_EXPENSE,
+    HomeMetric.TODAY_INCOME,
+    HomeMetric.TODAY_BALANCE,
+    HomeMetric.MONTH_EXPENSE,
+    HomeMetric.MONTH_INCOME,
+    HomeMetric.MONTH_BALANCE,
+    HomeMetric.WEEK_EXPENSE,
+    HomeMetric.YEAR_EXPENSE,
+    HomeMetric.REMAINING_DAILY_BUDGET,
+    HomeMetric.NET_ASSETS,
+    HomeMetric.TOTAL_ASSETS,
+    HomeMetric.TOTAL_LIABILITIES,
+)
+
+@Composable
+private fun KeepAliveSlotPreference(
+    title: String,
+    slot: Int,
+    accounts: List<AccountEntity>,
+    onSlotChange: (Int) -> Unit,
+    onShowNotice: (String) -> Unit,
+) {
+    val slotType = AutoTrackConfig.keepAliveSlotType(slot)
+    val typeLabels = listOf(
+        tr("auto.keepalive_slot_type_stats"),
+        tr("auto.keepalive_slot_type_account"),
+        tr("auto.keepalive_slot_type_credit"),
+        tr("auto.keepalive_slot_none"),
+    )
+    AppDropdownPreference(
+        title = title,
+        items = typeLabels,
+        selectedIndex = slotType,
+        onSelectedIndexChange = { idx ->
+            when (idx) {
+                AutoTrackConfig.NOTIFY_SLOT_TYPE_STATS -> {
+                    if (slotType != AutoTrackConfig.NOTIFY_SLOT_TYPE_STATS) {
+                        onSlotChange(HomeMetric.REMAINING_BUDGET.id)
+                    }
+                }
+                AutoTrackConfig.NOTIFY_SLOT_TYPE_ACCOUNT -> {
+                    if (slotType != AutoTrackConfig.NOTIFY_SLOT_TYPE_ACCOUNT) {
+                        val first = accounts.firstOrNull()
+                        if (first == null) {
+                            onShowNotice(tr("auto.keepalive_no_account"))
+                        } else {
+                            onSlotChange(-(first.id.toInt() + AutoTrackConfig.NOTIFY_SLOT_ACCOUNT_OFFSET))
+                        }
+                    }
+                }
+                AutoTrackConfig.NOTIFY_SLOT_TYPE_CREDIT ->
+                    onSlotChange(AutoTrackConfig.NOTIFY_SLOT_CREDIT_RECOMMEND)
+                else -> onSlotChange(AutoTrackConfig.NOTIFY_SLOT_NONE)
+            }
+        },
+    )
+    when (slotType) {
+        AutoTrackConfig.NOTIFY_SLOT_TYPE_STATS -> {
+            AppDropdownPreference(
+                title = tr("auto.keepalive_slot_stats_item"),
+                items = KEEP_ALIVE_METRICS.map { tr(it.labelKey) },
+                selectedIndex = KEEP_ALIVE_METRICS.indexOfFirst { it.id == slot }.coerceAtLeast(0),
+                onSelectedIndexChange = { idx ->
+                    KEEP_ALIVE_METRICS.getOrNull(idx)?.let { onSlotChange(it.id) }
+                },
+            )
+        }
+        AutoTrackConfig.NOTIFY_SLOT_TYPE_ACCOUNT -> {
+            if (accounts.isNotEmpty()) {
+                AppDropdownPreference(
+                    title = tr("auto.keepalive_slot_account_item"),
+                    items = accounts.map { it.name },
+                    selectedIndex = accounts.indexOfFirst {
+                        -(it.id.toInt() + AutoTrackConfig.NOTIFY_SLOT_ACCOUNT_OFFSET) == slot
+                    }.coerceAtLeast(0),
+                    onSelectedIndexChange = { idx ->
+                        accounts.getOrNull(idx)?.let {
+                            onSlotChange(-(it.id.toInt() + AutoTrackConfig.NOTIFY_SLOT_ACCOUNT_OFFSET))
+                        }
+                    },
+                )
             }
         }
     }
