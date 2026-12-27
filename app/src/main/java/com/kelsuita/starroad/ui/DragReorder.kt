@@ -57,6 +57,7 @@ internal fun <T : Any> DragReorderCard(
     itemKey: (T) -> Any,
     onReorder: (List<T>) -> Unit,
     modifier: Modifier = Modifier,
+    wrapInCard: Boolean = true,
     rowContent: @Composable (item: T, isDragging: Boolean) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -143,11 +144,7 @@ internal fun <T : Any> DragReorderCard(
     val latestEffectiveKeys by rememberUpdatedState(effectiveKeys)
     val latestItemMap by rememberUpdatedState(itemMap)
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        cornerRadius = AppCardRadius,
-        insideMargin = PaddingValues(0.dp),
-    ) {
+    val body: @Composable () -> Unit = {
         val animatedTops = remember { HashMap<Any, Animatable<Float, *>>() }
         val activeKeys = renderKeys
 
@@ -398,6 +395,20 @@ internal fun <T : Any> DragReorderCard(
                     p.placeRelative(0, y.roundToInt(), zIndex = z)
                 }
             }
+        }
+    }
+
+    if (wrapInCard) {
+        Card(
+            modifier = modifier.fillMaxWidth(),
+            cornerRadius = AppCardRadius,
+            insideMargin = PaddingValues(0.dp),
+        ) {
+            body()
+        }
+    } else {
+        Box(modifier = modifier.fillMaxWidth()) {
+            body()
         }
     }
 }

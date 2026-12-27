@@ -34,10 +34,46 @@ internal const val COVER_CROP_HEIGHT = 520
  * [COVER_CROP_HEIGHT]. If the device has no crop activity, falls back to the original image.
  */
 @Composable
-internal fun rememberCoverCropPicker(onCoverReady: (Uri) -> Unit): ActivityResultLauncher<String> {
+internal fun rememberCoverCropPicker(onCoverReady: (Uri) -> Unit): ActivityResultLauncher<String> =
+    rememberImageCropPicker(
+        aspectX = COVER_CROP_WIDTH,
+        aspectY = COVER_CROP_HEIGHT,
+        outputWidth = COVER_CROP_WIDTH,
+        outputHeight = COVER_CROP_HEIGHT,
+        format = Bitmap.CompressFormat.JPEG,
+        onImageReady = onCoverReady,
+    )
+
+/**
+ * Picks a square avatar/icon image (1:1) and hands it to the system crop UI.
+ * Falls back cleanly to the selected source URI when no system cropper exists.
+ */
+@Composable
+internal fun rememberSquareImageCropPicker(
+    outputSizePx: Int = 256,
+    onImageReady: (Uri) -> Unit,
+): ActivityResultLauncher<String> =
+    rememberImageCropPicker(
+        aspectX = 1,
+        aspectY = 1,
+        outputWidth = outputSizePx,
+        outputHeight = outputSizePx,
+        format = Bitmap.CompressFormat.PNG,
+        onImageReady = onImageReady,
+    )
+
+@Composable
+internal fun rememberImageCropPicker(
+    aspectX: Int,
+    aspectY: Int,
+    outputWidth: Int,
+    outputHeight: Int,
+    format: Bitmap.CompressFormat = Bitmap.CompressFormat.PNG,
+    onImageReady: (Uri) -> Unit,
+): ActivityResultLauncher<String> {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val currentOnCoverReady by rememberUpdatedState(onCoverReady)
+    val currentOnReady by rememberUpdatedState(onImageReady)
     var pendingSourceStr by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingStagePath by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingOutputPath by rememberSaveable { mutableStateOf<String?>(null) }
@@ -52,9 +88,9 @@ internal fun rememberCoverCropPicker(onCoverReady: (Uri) -> Unit): ActivityResul
         stage?.delete()
         when {
             result.resultCode == Activity.RESULT_OK && output != null && output.isFile && output.length() > 0L ->
-                currentOnCoverReady(Uri.fromFile(output))
+                currentOnReady(Uri.fromFile(output))
             result.resultCode == Activity.RESULT_OK && source != null ->
-                currentOnCoverReady(source)
+                currentOnReady(source)
             else -> output?.delete()
         }
     }
@@ -62,9 +98,10 @@ internal fun rememberCoverCropPicker(onCoverReady: (Uri) -> Unit): ActivityResul
     return rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { source ->
         if (source != null) {
             scope.launch {
-                val pair = withContext(Dispatchers.IO) { createCoverCropFiles(context, source) }
+                val ext = if (format == Bitmap.CompressFormat.PNG) "png" else "jpg"
+                val pair = withContext(Dispatchers.IO) { createCropFiles(context, source, ext) }
                 if (pair == null) {
-                    currentOnCoverReady(source)
+                    currentOnReady(source)
                 } else {
                     val (stagedSource, output) = pair
                     pendingSourceStr = source.toString()
@@ -73,7 +110,16 @@ internal fun rememberCoverCropPicker(onCoverReady: (Uri) -> Unit): ActivityResul
                     val authority = "${context.packageName}.updates"
                     val sourceUri = FileProvider.getUriForFile(context, authority, stagedSource)
                     val outputUri = FileProvider.getUriForFile(context, authority, output)
-                    val intent = buildCoverCropIntent(context, sourceUri, outputUri)
+                    val intent = buildCropIntent(
+                        context = context,
+                        source = sourceUri,
+                        output = outputUri,
+                        aspectX = aspectX,
+                        aspectY = aspectY,
+                        outputWidth = outputWidth,
+                        outputHeight = outputHeight,
+                        format = format,
+                    )
                     try {
                         cropLauncher.launch(intent)
                     } catch (_: ActivityNotFoundException) {
@@ -82,14 +128,14 @@ internal fun rememberCoverCropPicker(onCoverReady: (Uri) -> Unit): ActivityResul
                         pendingOutputPath = null
                         stagedSource.delete()
                         output.delete()
-                        currentOnCoverReady(source)
+                        currentOnReady(source)
                     } catch (_: SecurityException) {
                         pendingSourceStr = null
                         pendingStagePath = null
                         pendingOutputPath = null
                         stagedSource.delete()
                         output.delete()
-                        currentOnCoverReady(source)
+                        currentOnReady(source)
                     }
                 }
             }
@@ -97,7 +143,7 @@ internal fun rememberCoverCropPicker(onCoverReady: (Uri) -> Unit): ActivityResul
     }
 }
 
-private fun createCoverCropFiles(context: Context, source: Uri): Pair<File, File>? = runCatching {
+private fun createCropFiles(context: Context, source: Uri, outExt: String): Pair<File, File>? = runCatching {
     val dir = File(context.cacheDir, "cover_crop").apply { mkdirs() }
     dir.listFiles()?.forEach { it.delete() }
     val stamp = System.currentTimeMillis()
@@ -109,24 +155,33 @@ private fun createCoverCropFiles(context: Context, source: Uri): Pair<File, File
         staged.delete()
         return null
     }
-    val output = File(dir, "crop_$stamp.jpg").apply { createNewFile() }
+    val output = File(dir, "crop_$stamp.$outExt").apply { createNewFile() }
     staged to output
 }.getOrNull()
 
-private fun buildCoverCropIntent(context: Context, source: Uri, output: Uri): Intent =
+private fun buildCropIntent(
+    context: Context,
+    source: Uri,
+    output: Uri,
+    aspectX: Int,
+    aspectY: Int,
+    outputWidth: Int,
+    outputHeight: Int,
+    format: Bitmap.CompressFormat,
+): Intent =
     Intent("com.android.camera.action.CROP").apply {
         setDataAndType(source, "image/*")
         clipData = ClipData.newRawUri("", source)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         putExtra("crop", "true")
-        putExtra("aspectX", COVER_CROP_WIDTH)
-        putExtra("aspectY", COVER_CROP_HEIGHT)
-        putExtra("outputX", COVER_CROP_WIDTH)
-        putExtra("outputY", COVER_CROP_HEIGHT)
+        putExtra("aspectX", aspectX)
+        putExtra("aspectY", aspectY)
+        putExtra("outputX", outputWidth)
+        putExtra("outputY", outputHeight)
         putExtra("scale", true)
         putExtra("scaleUpIfNeeded", true)
         putExtra("return-data", false)
-        putExtra("outputFormat", Bitmap.CompressFormat.JPEG.toString())
+        putExtra("outputFormat", format.toString())
         putExtra("noFaceDetection", true)
         putExtra(MediaStore.EXTRA_OUTPUT, output)
         val candidates = context.packageManager.queryIntentActivities(this, 0)
