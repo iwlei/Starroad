@@ -17,7 +17,7 @@
   - **本地数据库**：Room `2.8.5`（当前 schema **v6**，含 `MIGRATION_1_2` ~ `MIGRATION_5_6`，支持多标签 `tagIds`、交易关联 `DetailLinkEntity`、周期/分期与模板扩展字段、成员图标、常用分类排序、图表多账本范围、信用卡扩展与 `CategoryVectorEntity`）
   - **应用锁密码哈希**：BouncyCastle `bcprov-jdk18on:1.86`（Keyguard 风格 **Argon2id**：`argon2id$v=19$m=19456,t=3,p=1$<salt>$<hash>`，不绑定 Android Keystore，支持跨设备恢复备份后正常验证）
   - **自动记账向量模型**：ONNX Runtime Android `1.32.0`，打包资产位于 `app/src/main/assets/vector/{bge-small-zh-v1.5-int8.onnx, preset_head_v1.bin, vocab.txt}`（已配置 `noCompress += listOf("onnx", "bin")`）
-- **多语言文案**：集中存放于 `app/src/main/assets/i18n/zh-CN.json`，通过 `tr("key", ...)` 读取；`I18nTest` 会静态扫描所有字面量 `tr(...)` 调用并校验完整性，**新增任何文案必须同步补齐 `zh-CN.json`**。
+- **多语言文案**：集中存放于 `app/src/main/assets/i18n/zh-CN.json`，通过 `tr("key", ...)` 读取；`I18nTest` 会静态扫描所有字面量 `tr(...)` 调用并校验完整性，**新增任何文案必须同步补齐 `zh-CN.json`**。`GenerateI18nSystemResources` 仅从 JSON 生成 `app_name`，系统级服务标签（如无障碍名称 `starroad_a11y_label`）单独维护在 `app/src/main/res/values/auto_strings.xml`（值为 `星程 · 自动记账`）。
 
 ### 本地参考仓库（只读参考）
 - **星愿（Starswish，UI/组件/自定义字体/关于页/开发者模式参考）**：`C:\Users\28644\Documents\项目\软件`
@@ -35,11 +35,11 @@ app/src/main/java/com/kelsuita/starroad/
 ├── StarroadApp.kt                # 根组合：Backdrop 层次、NavDisplay、底栏/侧边栏、单双栏迁移
 ├── RootBackCoordinator.kt        # 根返回调度（Android 14+ NavigationBackHandler）
 ├── data/                         # Room DB (v6)、Repository、Preferences、AppLock (Argon2id)、SchemeRouter (/create & /dialog)、CustomFontManager、FontDownloads、BackupArchive、i18n
-├── domain/                       # 纯业务引擎（Money、ChartEngine、CycleEngine、BudgetEngine、DetailFilterEngine、ReimbursementEngine 等）
+├── domain/                       # 纯业务引擎（Money、ChartEngine、CycleEngine、BudgetEngine（含日/法定工作日/法定节假日周期）、DetailFilterEngine、ReimbursementEngine、HomeSummaryCalculator 等）
 ├── provider/                     # StarswishAccountProvider（signature|knownSigner + knownCerts 只读账户余额 ContentProvider，接入文档见 docs/STARSWISH_PROVIDER_GUIDE.md）
-├── sync/                         # 万事达汇率自动更新、中国法定节假日更新、本地/WebDAV 备份、LCH 导入、提醒调度
+├── sync/                         # 万事达汇率自动更新、中国法定节假日更新、本地/WebDAV 备份、LCH 导入（严格对齐小星标准输出规范）、提醒调度
 ├── auto/                         # 自动记账模块（Tally 规则内核 + 独立隔离增强层）
-│   ├── StarroadAccessibilityService.kt  # 无障碍监听 + 防饥饿防抖 + 5 层去重
+│   ├── StarroadAccessibilityService.kt  # 无障碍监听 + 防饥饿防抖 + 5 层去重（服务名「星程 · 自动记账」）
 │   ├── AutoKeepAliveHelper.kt    # 独立保活层：前台保活通知 + 1×1 透明视图（默认关闭）+ 动态 serviceInfo.packageNames
 │   ├── AutoMemoryStore.kt        # 独立记忆映射层：账本/分类/账户/商家/成员/标签/历史备注，分类映射双向同步 BGE 向量库
 │   ├── AutoTransferEnhancer.kt   # 独立转账/还款双账户识别增强器（不侵入 Tally 兜底解析器）
@@ -54,13 +54,18 @@ app/src/main/java/com/kelsuita/starroad/
     ├── GlassComponents.kt        # AppBottomSheet（内置 imePadding & 宿主锁定）、SegmentedTypeRow、sheetMaxHeight、SheetTextAction
     ├── PreferenceFlash.kt        # LazyScrollController / SettingsScrollController（derivedStateOf isScrolled）与搜索闪烁定位
     ├── StarroadTopAppBar.kt      # GlassTopAppBar / TopAppBar / SmallTopAppBar 统一封装
+    ├── HomePage.kt / HomeBookPicker.kt  # 首页与 Eta 风格账本胶囊/玻璃弹层（超 8 本回落搜索弹窗）、无预算空态卡
+    ├── CalendarPage.kt           # 日历页（对齐小星模式胶囊、数字格式、红绿颜色与 5 档热力图）
+    ├── BudgetPages.kt / AccountSortPage.kt  # 预算管理（含日/法定工作日/法定节假日）与分组内拖拽排序
+    ├── MorePage.kt / SettingsPage.kt / TabletSettingsScreen.kt / SettingsRegistry.kt  # 平铺设置目录、GlassSearchOverlay 搜索、单双栏复用
     ├── Pickers.kt                # 账本/分类/账户(单账户+组合付款+快速新建)/日期时间等选择器
     ├── DetailCreatePage.kt       # 记一笔主页面
-    ├── DetailCreateSheets.kt     # 记一笔独立弹窗（币种、优惠、退款列表/编辑、标签/成员选择器、memberAmount 解析）
-    ├── DetailListPage.kt         # 统一 DetailListRow（全应用复用）与双层多选批处理栏（含批量编辑）
+    ├── DetailCreateSheets.kt     # 记一笔独立弹窗（币种、优惠、退款列表/编辑、标签/角色选择器、memberAmount `{"data":[...]}` 解析）
+    ├── DetailListPage.kt         # 统一 DetailListRow（全站复用）与多选批处理栏（长按 ActionSheet、选择态返回优先退出）
     ├── DetailLinkPage.kt         # 交易关联详情页（汇总/重命名/复制/取消关联/批量移出）
-    ├── ChartPage.kt / ChartRankPage.kt  # 报表首页（关闭 MPAndroidChart 触摸拦截、顶栏滑切）与完整图表排行详情页
-    ├── CustomFontSettingsPage.kt # 对齐星愿的自定义字体页（跟随系统/梦源宋体下载/本地导入/fvar 字重，无作用范围）
+    ├── ChartPage.kt / ChartRankPage.kt  # 报表首页（关闭 MPAndroidChart 触摸拦截、顶栏滑切、统一两位小数）与完整图表排行详情页
+    ├── CustomFontSettingsPage.kt # 对齐星愿的自定义字体页（跟随系统/梦源宋体下载/本地导入/fvar 字重，无作用范围，硬编码预览文案）
+    ├── ContributorsPage.kt       # 关于页 HyperCeiler 风格作者卡 + 贡献者二级页
     └── *Page.kt                  # 其余业务页面与设置二级页
 ```
 
@@ -101,17 +106,36 @@ app/src/main/java/com/kelsuita/starroad/
 8. **列表、表单状态与主题设置约定**
    - 所有 `LazyColumn` / `LazyRow` 的 `items(...)` 必须提供稳定 `key`；主线程禁止同步解码原图、加解密或执行大文件磁盘 IO。
    - `DetailCreatePage` 的金额 `calcState` 及核心草稿字段使用 `rememberSaveable`；编辑明细必须完整回填 `memberAmount`（单成员与多人分摊）。
-   - **主题设置页约定**：
+   - **全站明细卡片与多选约定**：
+     - 首页、明细页、关联页、报销管理、应收应付、回收站一律复用 `DetailListRow`（`DetailListPage.kt`）；`linkPriorityView` 开启且 `linkId` 指向有效关联时点击优先进入 `DetailLinkPage`。
+     - 明细页长按弹出与小星对齐的操作 `AppBottomSheet`（复制/编辑/关联/删除等）；进入选择模式后右上角「全选」已足够，底部不再重复放「全选」按钮。
+     - 选择模式/多选模式下按系统返回键必须先退出选择模式而不是退出页面（`AppBackHandler` 同步在 `StarroadApp.kt` 中拦截侧滑 `swipeDismiss`）。
+     - 周期记账图标徽章使用 `MiuixIcons.Symbol.Replace`；已彻底删除语音记账功能。
+   - **角色（Member）与预算周期**：
+     - 角色统一称「角色」，默认角色切换、筛选与分摊共用统一选择器（内置新建按钮）；多人分摊 JSON 使用 `{"data":[...]}`，由 `ChartEngine` 与 `DetailCreateSheets` 统一解析。
+     - 预算周期支持 每年 / 每月 / 每周 / 每日 / 法定工作日 / 法定节假日 / 自定义，周期切换在下方弹出底部选择菜单；日/法定工作日/法定节假日支持基准重置周期与剩余日均额度计算。
+   - **日历（对齐小星）**：
+     - 模式胶囊为 `收支 / 支出 / 收入 / 结余`（默认 `收支`，索引 `0..3`）。
+     - 金额固定两位小数（`HALF_UP`，不去掉 `.00`，无千分位），满 `100 万` 用 `万`、满 `1 亿` 用 `亿`，`9.sp` 等宽 `tnum`，格高 `60.dp`。
+     - 收支模式无热力底色并同时展示绿色收入与红色支出（最多 2 行）；支出/收入/结余模式按当月均值 5 档透明度（`0.10..0.50`）显示热力背景及单行红/绿金额，结余正数带 `+` 且为绿、负数为红。
+   - **主题设置、平铺设置页与首页预算卡约定**：
      - 「深色模式纯黑背景」开关保留在 `monetEnabled` 折叠区内（用户明确要求）。
-     - 「自定义字体」入口位于「外观」卡片内（模糊效果与收支配色之间），完整对齐星愿（跟随系统 / 梦源宋体 Full VF 前台服务下载 / 本地导入 / `fvar` 字重滑块），**不提供作用范围选项**（始终全局生效）。
+     - 「自定义字体」入口位于「外观」卡片内（模糊效果与收支配色之间），完整对齐星愿（跟随系统 / 梦源宋体 Full VF 前台服务下载 / 本地导入 / `fvar` 字重滑块），**不提供作用范围选项**（始终全局生效），预览文案硬编码为中文 `睡起觉微寒 梅花鬓上残`、英文 `The Quick Brown Fox Jumps`、数字 `0123456789 !@#$%&`。
+     - 设置页（`MorePage` / `SettingsPage` / `TabletSettingsScreen`）共用 `settingsDirectoryItems` 平铺目录（无图标、不预留冗余开关），底栏第 4 项为「设置」；搜索统一使用 Miuix `GlassSearchOverlay` + 顶栏搜索图标（与星愿对齐）；「预算管理」（`StarroadRoute.BudgetList`）在 `features.budget` 下同时出现在设置目录与搜索索引。
+     - 首页预算卡只要 `showBudgetFeature && homeConfig.showBudgetCard` 就显示，无预算时展示空态卡（`home.budget_empty` = `暂无显示在首页的预算或目标`），点击卡片或右上角「更多预算」（`home.more_budget`）跳转预算管理。
+     - 折叠区、开关与新增项应使用 `AnimatedVisibility` 或 `MiuixExpandableContent` 提供展开/收起动画，避免死开关（如已移除的 `hideBudgetMore`）或快捷入口重复胶囊（如重复的「日历」）。
+     - 账户排序页（`AccountSortPage.kt`）按分组各自独立拖拽重排并持久化顺序，不再使用混乱的全局自定义排序。
+   - **关于页与贡献者（HyperCeiler 风格）**：
+     - 关于页语言卡片下方放置 HyperCeiler 风格作者卡（`Kelsuita` + `drawable-nodpi/avatar_kelsuita.jpg`），同卡片内不分割追加「贡献者」入口（`StarroadRoute.Contributors`，归 `About` 子路由）；贡献者页包含 `jyfyge`（`drawable-nodpi/avatar_jyfyge.jpg`）与主页链接。该改动已同步至星愿 `Miuix_0.9.5` 分支。
 
 9. **自动记账、汇率、图表交互与跨应用数据约定**
    - 自动记账新增能力（`AutoKeepAliveHelper`、`AutoMemoryStore`、`AutoTransferEnhancer`）必须保持独立文件隔离，不破坏 Tally 规则 JSON `version = 1` 协议；保活通知与 1×1 透明视图均默认关闭。
+   - 无障碍服务标签由 `res/values/auto_strings.xml` 的 `starroad_a11y_label` 控制（当前为 `星程 · 自动记账`），在 `AndroidManifest.xml` 中引用。
    - 悬浮记账窗必须走 `AutoOverlayHost`（绕过 ColorOS BAL），且 `AutoConfirmActivity` 金额格式化必须使用 `Locale.ROOT` 防止逗号小数 Locale 放大 100 倍；重复账单编辑态隐藏「存为草稿」按钮。
-   - 图表首页的 `PieChart` / `LineChart` 必须 `setTouchEnabled(false)`，避免拦截外层卡片点击跳转 `ChartRankPage`；封面图自定义图片遮罩统一采用浅色 `#26000000` / 深色 `#55000000` 均匀暗罩。
+   - 图表首页的 `PieChart` / `LineChart` 必须 `setTouchEnabled(false)`，避免拦截外层卡片点击跳转 `ChartRankPage`；封面图自定义图片遮罩统一采用浅色 `#26000000` / 深色 `#55000000` 均匀暗罩；图表数值统一两位小数。
    - 默认汇率接口为万事达汇率（GitHub / 简中优先 Gitee `starwish-rates`），默认开启自动联网更新；中国法定工作日支持联网更新节假日数据。
    - 星愿只读余额查询通过 `StarswishAccountProvider`（`signature|knownSigner` + `res/values/starswish_certs.xml` + 运行时 UID 证书校验）提供，接入规范见 `docs/STARSWISH_PROVIDER_GUIDE.md`。
-   - `LchMapper` 导入小星 `.lch` 备份时跳过旧版自动记账规则表，保留通用设置项。
+   - `LchMapper` 导入小星 `.lch` 备份时严格对齐 `C:\Users\28644\Documents\项目\小星解密\lch_标准输出_2026-12-19\小星lch标准输出规范.md`（含 `weekStart` 0=周日转 7、`accountSort` 1/2 修正、默认角色保留、`home_quick_entry` 裸数组与 `313`、`click_detail_to_link -> linkPriorityView`、缺失 `AppConfigEntity` 键补齐、跳过旧版自动记账规则表等）。
 
 10. **合规、许可与文案红线**
     - 项目采用 Apache-2.0（SPDX：`Apache-2.0`）；分发或修改时须保留版权与许可证声明、提供协议全文并标注修改过的文件。
