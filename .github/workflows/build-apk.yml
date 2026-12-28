@@ -1,0 +1,67 @@
+name: Build Starroad APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-apk.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Accept Android SDK licenses
+        run: |
+          mkdir -p "$ANDROID_HOME/licenses"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Generate temporary release keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore starroad-release.keystore \
+            -alias starroad \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass starroad123 -keypass starroad123 \
+            -dname "CN=Starroad, OU=Trial, O=Trial, L=Local, S=Local, C=CN"
+          cat << 'EOF' > keystore.properties
+          storeFile=starroad-release.keystore
+          storePassword=starroad123
+          keyAlias=starroad
+          keyPassword=starroad123
+          EOF
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build self-signed Release APK
+        id: build_release
+        continue-on-error: true
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Build Debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Upload Release APK
+        if: steps.build_release.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: starroad-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: starroad-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
