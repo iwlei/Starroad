@@ -1,11 +1,12 @@
 package com.kelsuita.starroad.sync.lch
 
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 data class ObjectBoxProperty(
     val id: Int,
@@ -52,9 +53,48 @@ object ObjectBoxReader {
         15 to "TagGroupEntity.tags",
     )
 
-    fun read(databaseBytes: ByteArray): ObjectBoxSnapshot {
-        val entries = try {
-            LmdbSnapshot.open(databaseBytes).entries()
+    private val JSON_TRUE: JsonPrimitive = JsonPrimitive(true)
+    private val JSON_FALSE: JsonPrimitive = JsonPrimitive(false)
+    private val JSON_EMPTY_STRING: JsonPrimitive = JsonPrimitive("")
+    private val JSON_ZERO_FLOAT: JsonPrimitive = JsonPrimitive(0f)
+    private val JSON_ZERO_DOUBLE: JsonPrimitive = JsonPrimitive(0.0)
+    private val JSON_SMALL_INTS: Array<JsonPrimitive> = Array(257) { i -> JsonPrimitive(i - 1) }
+    private val JSON_SMALL_LONGS: Array<JsonPrimitive> = Array(257) { i -> JsonPrimitive((i - 1).toLong()) }
+
+    private fun jsonBool(value: Boolean): JsonPrimitive = if (value) JSON_TRUE else JSON_FALSE
+
+    private fun jsonInt(value: Int): JsonPrimitive =
+        if (value in -1..255) JSON_SMALL_INTS[value + 1] else JsonPrimitive(value)
+
+    private fun jsonLong(value: Long): JsonPrimitive =
+        if (value in -1L..255L) JSON_SMALL_LONGS[(value + 1L).toInt()] else JsonPrimitive(value)
+
+    private fun jsonFloat(value: Float): JsonPrimitive = when {
+        value == 0f -> JSON_ZERO_FLOAT
+        value.isFinite() -> JsonPrimitive(value)
+        else -> JsonPrimitive(value.toString())
+    }
+
+    private fun jsonDouble(value: Double): JsonPrimitive = when {
+        value == 0.0 -> JSON_ZERO_DOUBLE
+        value.isFinite() -> JsonPrimitive(value)
+        else -> JsonPrimitive(value.toString())
+    }
+
+    private fun jsonString(value: String?): JsonElement = when {
+        value == null -> JsonNull
+        value.isEmpty() -> JSON_EMPTY_STRING
+        else -> JsonPrimitive(value)
+    }
+
+    fun read(databaseBytes: ByteArray): ObjectBoxSnapshot = read(databaseBytes, emptySet())
+
+    fun read(
+        databaseBytes: ByteArray,
+        skipEntities: Set<String>,
+    ): ObjectBoxSnapshot {
+        val lmdb = try {
+            LmdbSnapshot.open(databaseBytes)
         } catch (e: LchImportException) {
             throw e
         } catch (e: Exception) {
@@ -66,17 +106,42 @@ object ObjectBoxReader {
                 cause = e,
             )
         }
+        return readFromSnapshot(lmdb, skipEntities)
+    }
 
+    fun read(
+        databaseFile: File,
+        skipEntities: Set<String> = emptySet(),
+    ): ObjectBoxSnapshot = try {
+        LmdbSnapshot.withFile(databaseFile) { lmdb ->
+            readFromSnapshot(lmdb, skipEntities)
+        }
+    } catch (e: LchImportException) {
+        throw e
+    } catch (e: Exception) {
+        throw LchImportException(
+            stage = LchImportStage.PARSE,
+            detail = e.message ?: "LMDB parse failed",
+            messageKey = "backup.error.invalid_db",
+            messageArgs = arrayOf(e.message ?: "LMDB"),
+            cause = e,
+        )
+    }
+
+    private fun readFromSnapshot(
+        lmdb: LmdbSnapshot,
+        skipEntities: Set<String>,
+    ): ObjectBoxSnapshot {
         val schema = LinkedHashMap<Int, ObjectBoxEntitySchema>()
         try {
             // Pass 1: entity metadata keys (8 bytes, high 4 bytes == 0, low 4 bytes != 0)
-            for ((key, value) in entries) {
-                if (key.size != 8) continue
-                if (u32be(key, 0) != 0L) continue
-                val keyEid = u32be(key, 4).toInt()
-                if (keyEid == 0) continue
+            lmdb.forEachNode { keySize, keyU32BE, _, readValue ->
+                if (keySize != 8) return@forEachNode
+                if (keyU32BE(0) != 0L) return@forEachNode
+                val keyEid = keyU32BE(4).toInt()
+                if (keyEid == 0) return@forEachNode
 
-                val table = FbTable(value)
+                val table = FbTable(readValue())
                 val eid = table.u32(1).toInt()
                 require(eid == keyEid) { "Entity metadata ID mismatch: $eid != $keyEid" }
                 val uid = table.u64String(0)
@@ -113,6 +178,10 @@ object ObjectBoxReader {
             )
         }
 
+        val skippedEids: Set<Int> = schema.values
+            .filter { it.name in skipEntities }
+            .mapTo(HashSet()) { it.id }
+
         val rowsByEid = LinkedHashMap<Int, MutableList<JsonObject>>()
         for (eid in schema.keys) rowsByEid[eid] = ArrayList()
         val relationSets = LinkedHashMap<String, LinkedHashMap<Long, MutableSet<Long>>>()
@@ -120,35 +189,35 @@ object ObjectBoxReader {
         try {
             // Pass 2: record keys (8 bytes with 32-bit ID, or 12 bytes with 64-bit ID)
             // and ToMany relation keys (12 bytes, prefix = 0x08000000 | (relId << 2) | dir)
-            for ((key, value) in entries) {
-                if (key.size == 8 || key.size == 12) {
-                    val prefix = u32be(key, 0)
-                    val top = prefix and 0xFF000000L
-                    if (top == 0x18000000L) {
-                        // ObjectBox uses 8-byte keys for 32-bit IDs (flag 0) and 12-byte keys
-                        // for 64-bit IDs such as timestamp-based IDs (flag 1).
-                        val flag = (prefix and 3L).toInt()
-                        if (key.size == 8 && flag != 0) continue
-                        if (key.size == 12 && flag != 1) continue
-                        val eid = ((prefix and 0x00FFFFFCL) ushr 2).toInt()
-                        val entity = schema[eid] ?: error("Unknown entity id $eid")
-                        val row = decodeRecord(value, entity)
-                        val oid = if (key.size == 8) u32be(key, 4) else i64be(key, 4)
-                        val idVal = (row["id"] as? JsonPrimitive)?.content?.toLongOrNull()
-                        require(idVal == oid) { "Record ID mismatch $eid:$oid (got $idVal)" }
-                        rowsByEid.getValue(eid).add(row)
-                    } else if (key.size == 12 && top == 0x08000000L) {
-                        val flag = (prefix and 3L).toInt()
-                        if (flag != 0) continue // only collect forward owner -> target pairs
-                        val relationId = ((prefix and 0x00FFFFFCL) ushr 2).toInt()
-                        val relKey = KNOWN_RELATIONS[relationId] ?: continue
-                        val ownerId = u32be(key, 4)
-                        val targetId = u32be(key, 8)
-                        relationSets
-                            .getOrPut(relKey) { LinkedHashMap() }
-                            .getOrPut(ownerId) { LinkedHashSet() }
-                            .add(targetId)
-                    }
+            lmdb.forEachNode { keySize, keyU32BE, keyI64BE, readValue ->
+                if (keySize != 8 && keySize != 12) return@forEachNode
+                val prefix = keyU32BE(0)
+                val top = prefix and 0xFF000000L
+                if (top == 0x18000000L) {
+                    // ObjectBox uses 8-byte keys for 32-bit IDs (flag 0) and 12-byte keys
+                    // for 64-bit IDs such as timestamp-based IDs (flag 1).
+                    val flag = (prefix and 3L).toInt()
+                    if (keySize == 8 && flag != 0) return@forEachNode
+                    if (keySize == 12 && flag != 1) return@forEachNode
+                    val eid = ((prefix and 0x00FFFFFCL) ushr 2).toInt()
+                    if (eid in skippedEids) return@forEachNode
+                    val entity = schema[eid] ?: error("Unknown entity id $eid")
+                    val row = decodeRecord(readValue(), entity)
+                    val oid = if (keySize == 8) keyU32BE(4) else keyI64BE(4)
+                    val idVal = (row["id"] as? JsonPrimitive)?.content?.toLongOrNull()
+                    require(idVal == oid) { "Record ID mismatch $eid:$oid (got $idVal)" }
+                    rowsByEid.getValue(eid).add(row)
+                } else if (keySize == 12 && top == 0x08000000L) {
+                    val flag = (prefix and 3L).toInt()
+                    if (flag != 0) return@forEachNode // only collect forward owner -> target pairs
+                    val relationId = ((prefix and 0x00FFFFFCL) ushr 2).toInt()
+                    val relKey = KNOWN_RELATIONS[relationId] ?: return@forEachNode
+                    val ownerId = keyU32BE(4)
+                    val targetId = keyU32BE(8)
+                    relationSets
+                        .getOrPut(relKey) { LinkedHashMap() }
+                        .getOrPut(ownerId) { LinkedHashSet() }
+                        .add(targetId)
                 }
             }
         } catch (e: Exception) {
@@ -192,55 +261,29 @@ object ObjectBoxReader {
 
     private fun decodeRecord(bytes: ByteArray, entity: ObjectBoxEntitySchema): JsonObject {
         val table = FbTable(bytes)
-        val map = LinkedHashMap<String, JsonElement>(entity.properties.size)
+        val map = LinkedHashMap<String, JsonElement>((entity.properties.size * 4) / 3 + 1)
         for (p in entity.properties) {
             require(p.vtableOffset >= 4 && p.vtableOffset % 2 == 0) {
                 "Invalid vtable offset ${p.vtableOffset} on ${entity.name}.${p.name}"
             }
             val slot = (p.vtableOffset - 4) / 2
             val value: JsonElement = when (p.type) {
-                1 -> JsonPrimitive(table.bool(slot))
-                2 -> JsonPrimitive(table.i8(slot))
-                3 -> JsonPrimitive(table.i16(slot))
-                4 -> JsonPrimitive(table.u16(slot))
-                5 -> JsonPrimitive(table.i32(slot))
-                6, 10, 12 -> JsonPrimitive(table.i64(slot))
-                7 -> {
-                    val f = table.f32(slot)
-                    if (f.isFinite()) JsonPrimitive(f) else JsonPrimitive(f.toString())
-                }
-                8 -> {
-                    val d = table.f64(slot)
-                    if (d.isFinite()) JsonPrimitive(d) else JsonPrimitive(d.toString())
-                }
-                9 -> {
-                    val s = table.string(slot)
-                    if (s == null) JsonNull else JsonPrimitive(s)
-                }
-                11 -> JsonPrimitive(table.u64String(slot).toULong().toLong())
-                23 -> {
-                    val hex = table.byteVectorHex(slot)
-                    if (hex == null) JsonNull else JsonPrimitive(hex)
-                }
+                1 -> jsonBool(table.bool(slot))
+                2 -> jsonInt(table.i8(slot))
+                3 -> jsonInt(table.i16(slot))
+                4 -> jsonInt(table.u16(slot))
+                5 -> jsonInt(table.i32(slot))
+                6, 10, 12 -> jsonLong(table.i64(slot))
+                7 -> jsonFloat(table.f32(slot))
+                8 -> jsonDouble(table.f64(slot))
+                9 -> jsonString(table.string(slot))
+                11 -> jsonLong(table.i64(slot))
+                23 -> jsonString(table.byteVectorHex(slot))
                 else -> error("Unsupported property type ${p.type}: ${entity.name}.${p.name}")
             }
             map[p.name] = value
         }
         return JsonObject(map)
-    }
-
-    private fun u32be(bytes: ByteArray, offset: Int): Long =
-        ((bytes[offset].toLong() and 0xFFL) shl 24) or
-            ((bytes[offset + 1].toLong() and 0xFFL) shl 16) or
-            ((bytes[offset + 2].toLong() and 0xFFL) shl 8) or
-            (bytes[offset + 3].toLong() and 0xFFL)
-
-    private fun i64be(bytes: ByteArray, offset: Int): Long {
-        var value = 0L
-        for (i in 0 until 8) {
-            value = (value shl 8) or (bytes[offset + i].toLong() and 0xFFL)
-        }
-        return value
     }
 
     private class FbTable(private val data: ByteArray, posOverride: Int? = null) {

@@ -3,6 +3,7 @@ package com.kelsuita.starroad.sync.lch
 import java.io.File
 import net.lingala.zip4j.ZipFile
 import net.lingala.zip4j.exception.ZipException
+import net.lingala.zip4j.model.FileHeader
 
 enum class LchImportStage(val labelKey: String) {
     READ("backup.error.stage.read"),
@@ -27,6 +28,12 @@ data class DecryptedLchPayload(
     val databaseBytes: ByteArray,
 )
 
+data class DecryptedLchFilePayload(
+    val entryName: String,
+    val sourceVersion: String,
+    val databaseFile: File,
+)
+
 /**
  * Decrypts Xiaoxing 4.0.8 `.lch` archives (standard ZIP with WinZip AES-256 encryption).
  * Entry names are matched by pattern (`v4.0.8_*`) instead of hardcoding a single filename.
@@ -39,7 +46,10 @@ object LchDecryptor {
     private val SUPPORTED_VERSION_PATTERN = Regex("""^4\.0\.\d+$""")
     private const val MAX_DB_BYTES = 256 * 1024 * 1024L
 
-    fun decrypt(file: File, passwordOverride: CharArray? = null): DecryptedLchPayload {
+    private fun openAndValidate(
+        file: File,
+        passwordOverride: CharArray?,
+    ): Triple<ZipFile, FileHeader, String> {
         if (!file.exists() || !file.isFile || file.length() == 0L) {
             throw LchImportException(
                 stage = LchImportStage.READ,
@@ -100,6 +110,12 @@ object LchDecryptor {
             )
         }
 
+        return Triple(zip, dbHeader, detectedVersion)
+    }
+
+    fun decrypt(file: File, passwordOverride: CharArray? = null): DecryptedLchPayload {
+        val (zip, dbHeader, detectedVersion) = openAndValidate(file, passwordOverride)
+
         val bytes = try {
             zip.getInputStream(dbHeader).use { input ->
                 val out = java.io.ByteArrayOutputStream()
@@ -151,6 +167,72 @@ object LchDecryptor {
             entryName = dbHeader.fileName,
             sourceVersion = detectedVersion,
             databaseBytes = bytes,
+        )
+    }
+
+    fun decryptToFile(
+        file: File,
+        outputFile: File,
+        passwordOverride: CharArray? = null,
+    ): DecryptedLchFilePayload {
+        val (zip, dbHeader, detectedVersion) = openAndValidate(file, passwordOverride)
+
+        val total = try {
+            zip.getInputStream(dbHeader).use { input ->
+                outputFile.outputStream().buffered(64 * 1024).use { output ->
+                    val buf = ByteArray(64 * 1024)
+                    var written = 0L
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        written += read
+                        if (written > MAX_DB_BYTES) {
+                            throw LchImportException(
+                                stage = LchImportStage.VALIDATE,
+                                detail = "Database exceeds max allowed size",
+                                messageKey = "backup.error.invalid_db",
+                                messageArgs = arrayOf("size > 256 MiB"),
+                            )
+                        }
+                        output.write(buf, 0, read)
+                    }
+                    written
+                }
+            }
+        } catch (e: LchImportException) {
+            runCatching { outputFile.delete() }
+            throw e
+        } catch (e: ZipException) {
+            runCatching { outputFile.delete() }
+            throw LchImportException(
+                stage = LchImportStage.DECRYPT,
+                detail = e.message ?: "Wrong password or corrupt entry",
+                messageKey = "backup.error.bad_password",
+                cause = e,
+            )
+        } catch (e: Exception) {
+            runCatching { outputFile.delete() }
+            throw LchImportException(
+                stage = LchImportStage.DECRYPT,
+                detail = e.message ?: "Failed decrypting archive",
+                messageKey = "backup.error.bad_password",
+                cause = e,
+            )
+        }
+
+        if (total == 0L) {
+            runCatching { outputFile.delete() }
+            throw LchImportException(
+                stage = LchImportStage.VALIDATE,
+                detail = "Decrypted database is empty",
+                messageKey = "backup.error.empty_file",
+            )
+        }
+
+        return DecryptedLchFilePayload(
+            entryName = dbHeader.fileName,
+            sourceVersion = detectedVersion,
+            databaseFile = outputFile,
         )
     }
 }

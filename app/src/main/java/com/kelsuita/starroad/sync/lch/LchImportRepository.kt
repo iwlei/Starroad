@@ -36,18 +36,33 @@ class LchImportRepository(
             )
         }
 
-        onStage(LchImportStage.DECRYPT)
-        val decrypted = LchDecryptor.decrypt(file)
+        val mapped = run {
+            val tempDbFile = File.createTempFile(
+                "starroad_lch_",
+                ".mdb",
+                appContext?.cacheDir ?: file.parentFile,
+            )
+            val (sourceVersion, snapshot) = try {
+                onStage(LchImportStage.DECRYPT)
+                val decrypted = LchDecryptor.decryptToFile(file, tempDbFile)
 
-        onStage(LchImportStage.PARSE)
-        val snapshot = ObjectBoxReader.read(decrypted.databaseBytes)
+                onStage(LchImportStage.PARSE)
+                val parsed = ObjectBoxReader.read(
+                    databaseFile = decrypted.databaseFile,
+                    skipEntities = LchMapper.AUTO_ACCOUNTING_ENTITIES - "AutoAccountMapEntity",
+                )
+                decrypted.sourceVersion to parsed
+            } finally {
+                runCatching { tempDbFile.delete() }
+            }
 
-        onStage(LchImportStage.VALIDATE)
-        val mapped = LchMapper.map(
-            snapshot = snapshot,
-            fileName = displayName,
-            sourceVersion = decrypted.sourceVersion,
-        )
+            onStage(LchImportStage.VALIDATE)
+            LchMapper.map(
+                snapshot = snapshot,
+                fileName = displayName,
+                sourceVersion = sourceVersion,
+            )
+        }
 
         onStage(LchImportStage.WRITE)
         try {
